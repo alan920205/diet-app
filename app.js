@@ -460,13 +460,16 @@ document.querySelectorAll('.pick').forEach((input) => (input.onchange = () => {
   renderThumbs();
 }));
 
+let chatBusy = false;
 $('#chat').onsubmit = async (ev) => {
   ev.preventDefault();
+  if (chatBusy) return;
   const text = $('#msg').value.trim();
   const files = [...picked];
   if (!text && !files.length) return;
   const { provider, keys, models } = state.ai;
   if (!keys[provider]) return toast('先到「我的」綁定 AI 金鑰');
+  chatBusy = true;
   $('#send').disabled = true;
   bubble(`${files.length ? `📷×${files.length} ` : ''}${text}`, true);
   keep($('#log').lastChild);
@@ -493,6 +496,7 @@ $('#chat').onsubmit = async (ev) => {
     keep(wait);
     warnQuota(e);
   } finally {
+    chatBusy = false;
     $('#send').disabled = false;
   }
 };

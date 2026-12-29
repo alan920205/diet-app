@@ -24,7 +24,7 @@ const SYSTEM = `你是飲食紀錄 app 裡的助手，用繁體中文、口語�
 - 未滿 18 歲、懷孕或有疾病：不給熱量目標，請他們找醫師或營養師。
 - 照片估算有誤差；看不清楚就說明。不做醫療診斷，提到疾病請建議問醫師或營養師。`;
 
-const ERRORS = { 400: '要求被退回（請檢查金鑰和模型名稱）', 401: '金鑰不對', 403: '這把金鑰沒有權限', 404: '找不到這個模型' };
+const ERRORS = { 400: '要求被退回（請檢查金鑰和模型名稱）', 401: '金鑰不對', 403: '這把金鑰沒有權限', 404: '找不到這個模型', 503: 'AI 服務目前忙碌，已自動重試一次；請稍後再試。' };
 const NO_QUOTA = 'AI 額度用完了（或短時間問太多次）。\n先等 1 分鐘再試；還是不行，免費額度通常隔天恢復（台灣下午重算）。\n這段時間仍可用「手動記一筆」。';
 
 // 每次成功呼叫回報用掉的 token 數，app 自己累計
@@ -33,10 +33,19 @@ export const onUsage = (fn) => { usageListener = fn; };
 
 async function post(url, headers, body) {
   let res;
-  try {
-    res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body), signal: AbortSignal.timeout(90000) });
-  } catch (e) {
-    throw new Error(e.name === 'TimeoutError' ? 'AI 太久沒回應' : '連不上 AI，請檢查網路');
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body), signal: AbortSignal.timeout(90000) });
+    } catch (e) {
+      if (attempt === 0 && e.name !== 'TimeoutError') { await new Promise(resolve => setTimeout(resolve, 1200)); continue; }
+      throw new Error(e.name === 'TimeoutError' ? 'AI 等太久沒有回應，請確認網路後再試。' : '連線中斷，請確認網路後再試。');
+    }
+    if (attempt === 0 && [502, 503, 504].includes(res.status)) {
+      await res.text().catch(() => '');
+      await new Promise(resolve => setTimeout(resolve, 1200));
+      continue;
+    }
+    break;
   }
   if (!res.ok) {
     // 各家回報「沒額度」的方式不同：429、402，或 400 加上餘額不足的訊息
