@@ -8,6 +8,7 @@ const state = Object.assign({ profile: {}, days: {}, ai: { provider: 'gemini', m
   JSON.parse(localStorage.getItem(STORE) || '{}'));
 state.chat ??= []; // 畫面上的對話（只有文字，存在手機）
 state.history ??= []; // 給 AI 接續上下文的最近幾則
+state.workoutPresets ??= [];
 const history = state.history;
 
 function save() {
@@ -163,15 +164,18 @@ function renderWater(d) {
 function renderExerciseToday(d) {
   const box = $('#exerciseToday');
   const items = d?.exercises ?? [];
-  const count = items.length;
-  const minutes = items.reduce((sum, x) => sum + (Number(x.minutes) || 0), 0);
-  const burned = items.reduce((sum, x) => sum + (Number(x.kcal) || 0), 0);
   box.replaceChildren(el('h2', `${dayName(current())}運動`));
-  box.append(el('p', count ? `${count} 項・${minutes} 分・約 ${burned} kcal` : '今天還沒有運動紀錄', count ? '' : 'muted'));
-  if (count) {
-    const list = el('ul');
-    for (const x of items) list.append(el('li', `${x.name}・${x.minutes} 分・約 ${x.kcal} kcal`));
-    box.append(list);
+  box.append(el('p', items.length ? '✅ 今天已有運動紀錄' : '今天還沒有運動紀錄', items.length ? '' : 'muted'));
+  if (state.workoutPresets.length) {
+    box.append(el('p', '常態課表・點一下直接記錄', 'muted'));
+    const actions = el('div', undefined, 'row');
+    for (const preset of state.workoutPresets) {
+      const add = el('button', `＋ ${preset.name}`, 'ghost');
+      add.type = 'button';
+      add.onclick = () => recordWorkoutPreset(preset);
+      actions.append(add);
+    }
+    box.append(actions);
   }
   const go = el('button', '跟 AI 說我做了什麼運動', 'ghost');
   go.type = 'button';
@@ -221,6 +225,66 @@ function renderTrendPage() {
   const kcal = items.reduce((sum, x) => sum + (Number(x.kcal) || 0), 0);
   const start = dateKey(monday); const endDate = new Date(monday); endDate.setDate(monday.getDate() + 6);
   $('#exerciseWeek').replaceChildren(el('p', `${short(start)}–${short(dateKey(endDate))}`, 'muted'), el('div', `${items.length} 項運動`, 'week-metric'), el('div', `${minutes} 分鐘`, 'week-metric'), el('div', `約 ${kcal} kcal`, 'week-metric'), el('p', '消耗熱量為估算；每筆運動可在「今日」檢視或刪除。', 'muted'));
+  renderWorkoutPresets();
+}
+
+function renderWorkoutPresets() {
+  const box = $('#workoutPresets');
+  box.replaceChildren();
+  const selectedExercises = state.days[current()]?.exercises ?? [];
+  if (selectedExercises.length) {
+    const form = el('form', undefined, 'routine-form');
+    const nameLabel = el('label', '課表名稱，例如：上半身、下半身');
+    const nameInput = el('input'); nameInput.name = 'name'; nameInput.required = true; nameInput.placeholder = '例如：上半身';
+    nameLabel.append(nameInput);
+    form.append(nameLabel, el('p', `勾選要存成常態的項目（${dayName(current())}）：`,'muted'));
+    selectedExercises.forEach((item, index) => {
+      const choice = el('label', undefined, 'routine-choice');
+      const check = el('input'); check.type = 'checkbox'; check.name = 'exerciseIndex'; check.value = String(index);
+      choice.append(check, el('span', `${item.name}・${item.minutes} 分・約 ${item.kcal} kcal`));
+      form.append(choice);
+    });
+    const savePreset = el('button', '存成常態課表'); savePreset.type = 'submit';
+    form.append(savePreset);
+    form.onsubmit = (ev) => {
+      ev.preventDefault();
+      const name = nameInput.value.trim();
+      const selected = [...form.querySelectorAll('input[name="exerciseIndex"]:checked')].map(input => selectedExercises[Number(input.value)]).filter(Boolean);
+      if (!selected.length) return toast('先勾選要存成常態的運動');
+      const items = selected.map(x => ({ name: String(x.name), minutes: Number(x.minutes) || 0, met: Number(x.met) || 0, kcal: Number(x.kcal) || 0 }));
+      state.workoutPresets.push({ id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, name, items });
+      save(); renderHome(); toast(`「${name}」已存成常態課表`);
+    };
+    box.append(form);
+  } else {
+    box.append(el('p', '選到有運動紀錄的日期後，可把當天整套課表存成常態。', 'muted'));
+  }
+  if (!state.workoutPresets.length) return;
+  const list = el('ul');
+  for (const preset of state.workoutPresets) {
+    const mins = preset.items.reduce((sum, x) => sum + (Number(x.minutes) || 0), 0);
+    const kcal = preset.items.reduce((sum, x) => sum + (Number(x.kcal) || 0), 0);
+    const li = el('li');
+    const info = el('span', `${preset.name}・${mins} 分・約 ${kcal} kcal`);
+    const actions = el('span', undefined, 'preset-actions');
+    const add = el('button', '記錄', 'ghost');
+    add.type = 'button'; add.onclick = () => recordWorkoutPreset(preset);
+    const remove = el('button', '刪除', 'ghost');
+    remove.type = 'button';
+    remove.onclick = () => {
+      if (!confirm(`刪除常態課表「${preset.name}」？已記錄的運動不會刪除。`)) return;
+      state.workoutPresets = state.workoutPresets.filter(x => x.id !== preset.id);
+      save(); renderHome();
+    };
+    actions.append(add, remove); li.append(info, actions); list.append(li);
+  }
+  box.append(list);
+}
+
+function recordWorkoutPreset(preset) {
+  const target = day();
+  for (const item of preset.items) target.exercises.push({ ...item, routineName: preset.name });
+  save(); renderHome(); toast(`已記錄「${preset.name}」課表`);
 }
 
 $('#weightForm').onsubmit = (ev) => {

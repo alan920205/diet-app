@@ -36,6 +36,8 @@ button:disabled{opacity:.5}
 #weightTrend svg{width:100%;height:auto;overflow:visible}#weightTrend text{fill:var(--muted);font-size:10px}
 .weight-field{flex:1;min-width:120px}.water-total{font-size:28px;font-weight:700;margin:4px 0}
 .week-metric{display:inline-block;margin:4px 12px 4px 0;font-size:18px;font-weight:700;color:var(--accent)}
+.preset-actions{display:flex;gap:6px;flex:none}.preset-actions button{padding:5px 9px;font-size:13px}
+.routine-form{display:grid;gap:8px;margin:10px 0 14px}.routine-choice{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;font-size:14px}.routine-choice input{width:18px;height:18px;flex:none;padding:0}.routine-form>p{margin:0}
 #toast{position:fixed;left:12px;right:12px;bottom:88px;background:var(--ink);color:var(--bg);padding:10px 14px;border-radius:10px;margin:0;text-align:center}
 nav{flex:none;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
 nav button{flex:1;background:none;color:var(--muted);border-radius:0;padding:16px 2px;font-size:14px;white-space:nowrap}
