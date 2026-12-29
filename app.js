@@ -1,0 +1,557 @@
+import { targets, totals, remaining, exerciseKcal, dateKey, SOURCES } from './calc.js';
+import { PROVIDERS, askAI, readInBody, onUsage } from './ai.js';
+
+const $ = (s) => document.querySelector(s);
+const STORE = 'dietapp.v1';
+const state = Object.assign({ profile: {}, days: {}, ai: { provider: 'gemini', models: {}, keys: {} } },
+  JSON.parse(localStorage.getItem(STORE) || '{}'));
+state.chat ??= []; // 畫面上的對話（只有文字，存在手機）
+state.history ??= []; // 給 AI 接續上下文的最近幾則
+const history = state.history;
+
+function save() {
+  try { localStorage.setItem(STORE, JSON.stringify(state)); }
+  catch { toast('手機儲存空間不足，這次沒有存到'); }
+}
+let viewDay = null; // null 代表今天
+const current = () => viewDay ?? dateKey();
+const day = (key = current()) => (state.days[key] ??= { foods: [], exercises: [] });
+const toDate = (key) => { const [y, m, d] = key.split('-').map(Number); return new Date(y, m - 1, d); };
+const short = (key) => `${toDate(key).getMonth() + 1}/${toDate(key).getDate()}`;
+const dayName = (key) => (key === dateKey() ? '今天' : short(key));
+
+// 沒額度要跳出視窗，其他錯誤照原本方式顯示
+function warnQuota(e) { if (e.quota) alert(e.message); }
+function el(tag, text, cls) {
+  const n = document.createElement(tag);
+  if (text !== undefined) n.textContent = text; // 一律用 textContent，AI 回覆不會被當成網頁執行
+  if (cls) n.className = cls;
+  return n;
+}
+let toastTimer;
+function toast(text) {
+  const t = $('#toast');
+  t.textContent = text;
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (t.hidden = true), 4000);
+}
+
+// 有套用 AI 計畫就用 AI 的目標，沒有才用公式
+const goals = () => state.aiPlan?.targets ?? targets(state.profile);
+
+// AI 給的數字超出合理範圍就不採用
+function validTargets(t) {
+  const ok = (v, min, max) => Number.isFinite(v) && v >= min && v <= max;
+  if (!t || !ok(t.kcal, 1200, 5000) || !ok(t.protein, 30, 400) || !ok(t.carb, 0, 900) || !ok(t.fat, 20, 250)) return null;
+  return { kcal: Math.round(t.kcal), protein: Math.round(t.protein), carb: Math.round(t.carb), fat: Math.round(t.fat) };
+}
+
+function offerPlan(result) {
+  if (!result.newTargets.length) return;
+  const t = validTargets(result.newTargets[0]);
+  if (!t) return keep(bubble('AI 給的每日目標超出安全範圍，沒有採用。'));
+  const card = el('div', undefined, 'card');
+  const ok = el('button', '改用這組目標');
+  ok.type = 'button';
+  ok.onclick = () => {
+    state.aiPlan = { date: dateKey(), targets: t, text: result.reply };
+    save(); card.remove(); renderHome(); toast('已套用 AI 計畫');
+  };
+  card.append(el('h2', 'AI 建議的每日目標'), el('p', `${t.kcal} kcal・蛋白質 ${t.protein} g・碳水 ${t.carb} g・脂肪 ${t.fat} g`), ok);
+  $('#log').append(card);
+  card.scrollIntoView({ block: 'nearest' });
+}
+
+// ---------- 今日 ----------
+function renderWeek() {
+  const sel = toDate(current());
+  const monday = new Date(sel);
+  monday.setDate(sel.getDate() - ((sel.getDay() + 6) % 7));
+  $('#month').textContent = `${sel.getFullYear()} 年 ${sel.getMonth() + 1} 月 📅`;
+  $('#datePick').value = current();
+  $('#days').replaceChildren(...[...'一二三四五六日'].map((name, i) => {
+    const d = new Date(monday);
+    d.setDate(monday.getDate() + i);
+    const key = dateKey(d);
+    const b = el('button', undefined, [key === current() && 'on', key === dateKey() && 'today', state.days[key]?.foods.length && 'has'].filter(Boolean).join(' '));
+    b.type = 'button';
+    b.setAttribute('aria-label', key);
+    b.setAttribute('aria-pressed', key === current());
+    b.append(el('small', name), el('span', d.getDate()));
+    b.onclick = () => pickDay(key);
+    return b;
+  }));
+}
+function pickDay(key) {
+  viewDay = !key || key === dateKey() ? null : key;
+  renderHome();
+}
+
+function bar(value, goal, cls = '') {
+  const b = el('div', undefined, `bar ${cls}`);
+  const fill = el('i');
+  fill.style.width = `${Math.min(100, goal > 0 ? (value / goal) * 100 : 0)}%`;
+  b.append(fill);
+  return b;
+}
+function stat(value, label, cls) {
+  const s = el('div', undefined, cls);
+  s.append(el('b', value), el('small', label));
+  return s;
+}
+
+function renderHome() {
+  const key = current();
+  $('#today').textContent = key;
+  $('#entriesTitle').textContent = `${dayName(key)}的紀錄`;
+  $('#dayNote').hidden = !viewDay;
+  $('#dayNote').textContent = viewDay ? `現在記錄的日期是 ${short(key)}，不是今天。` : '';
+  renderWeek();
+  const box = $('#summary');
+  box.replaceChildren();
+  const t = goals();
+  $('#planCard').hidden = !state.aiPlan;
+  $('#planText').textContent = state.aiPlan ? `${state.aiPlan.date} 由 AI 規劃\n\n${state.aiPlan.text}` : '';
+  const d = state.days[key];
+  const sum = totals(d);
+  const r = t && remaining(t, d);
+  const top = el('div', undefined, 'stats');
+  top.append(stat(Math.round(sum.kcal), '已攝取'),
+    stat(r ? Math.abs(r.kcal) : '?', r && r.kcal < 0 ? '超過' : '剩餘', r && r.kcal < 0 ? 'main over' : 'main'),
+    stat(sum.burned, '消耗'));
+  box.append(top, bar(sum.kcal, t ? t.kcal + sum.burned : 0, r && r.kcal < 0 ? 'bad' : ''));
+  const macros = el('div', undefined, 'macros');
+  for (const [k, name, icon] of [['protein', '蛋白質', '🥩'], ['carb', '碳水', '🍚'], ['fat', '脂肪', '🥑']]) {
+    const goal = t ? t[k] + (k === 'carb' ? Math.round(sum.burned / 4) : 0) : 0;
+    const m = el('div', undefined, k);
+    m.append(el('span', icon, 'icon'), el('div', name), el('b', `${Math.round(sum[k])} / ${t ? goal : '?'} g`), bar(sum[k], goal),
+      el('small', !r ? '' : r[k] >= 0 ? `還缺 ${r[k]} g` : `多了 ${-r[k]} g`, r && r[k] < 0 ? 'over' : 'muted'));
+    macros.append(m);
+  }
+  box.append(macros);
+  if (!t) box.append(el('p', '先到「我的」上傳 InBody，或填身高、體重、年齡、性別，就會算出每天該吃多少。', 'muted'));
+  renderEntries(d);
+  renderTrend(t);
+}
+const MEALS = ['早餐', '午餐', '晚餐', '點心'];
+// 沒說是哪一餐就照現在時間猜，使用者可以改
+function guessMeal() {
+  const d = new Date();
+  const h = d.getHours() + d.getMinutes() / 60;
+  return h >= 4 && h < 10.5 ? '早餐' : h >= 10.5 && h < 15 ? '午餐' : h >= 17 && h < 21 ? '晚餐' : '點心';
+}
+function mealSelect(value) {
+  const l = el('label', '哪一餐', 'full');
+  const s = el('select');
+  s.name = 'meal';
+  for (const m of MEALS) s.add(new Option(m));
+  s.value = MEALS.includes(value) ? value : guessMeal();
+  l.append(s);
+  return [l, s];
+}
+
+function renderEntries(d) {
+  const list = $('#entries');
+  list.replaceChildren();
+  const row = (kind, item, text) => {
+    const li = el('li');
+    const del = el('button', '刪除', 'ghost');
+    del.onclick = () => {
+      if (!confirm(`刪除「${item.name}」？`)) return;
+      d[kind].splice(d[kind].indexOf(item), 1);
+      save(); renderHome();
+    };
+    li.append(el('span', text), del);
+    list.append(li);
+  };
+  const group = (title, note) => {
+    const li = el('li', undefined, 'group');
+    li.append(el('b', title), el('span', note, 'muted'));
+    list.append(li);
+  };
+  const foods = d?.foods ?? [];
+  for (const meal of [...MEALS, '其他']) {
+    const items = foods.filter((f) => (MEALS.includes(f.meal) ? f.meal : '其他') === meal);
+    if (!items.length && meal === '其他') continue;
+    const sum = totals({ foods: items });
+    group(meal, items.length ? `${Math.round(sum.kcal)} kcal・蛋 ${Math.round(sum.protein)}／碳 ${Math.round(sum.carb)}／脂 ${Math.round(sum.fat)}` : '還沒記');
+    for (const f of items) row('foods', f, `${f.name}・${Math.round(f.kcal)} kcal`);
+  }
+  const exercises = d?.exercises ?? [];
+  if (!exercises.length) return;
+  group('運動', `消耗 ${totals(d).burned} kcal`);
+  for (const e of exercises) row('exercises', e, `🏃 ${e.name} ${e.minutes} 分・約 ${e.kcal} kcal`);
+}
+function renderTrend(t) {
+  const days = [...Array(7)].map((_, i) => {
+    const d = new Date();
+    d.setDate(d.getDate() - (6 - i));
+    return { label: `${d.getMonth() + 1}/${d.getDate()}`, kcal: Math.round(totals(state.days[dateKey(d)]).kcal) };
+  });
+  const max = Math.max(t?.kcal ?? 0, ...days.map((d) => d.kcal), 1);
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 350 140');
+  const add = (tag, attrs, text) => {
+    const n = document.createElementNS(ns, tag);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+    if (text !== undefined) n.textContent = text;
+    svg.append(n);
+  };
+  days.forEach((d, i) => {
+    const h = (d.kcal / max) * 100;
+    add('rect', { x: i * 50 + 10, y: 120 - h, width: 30, height: h, rx: 4 });
+    add('text', { x: i * 50 + 25, y: 136, 'text-anchor': 'middle' }, d.label);
+    if (d.kcal) add('text', { x: i * 50 + 25, y: 115 - h, 'text-anchor': 'middle' }, d.kcal);
+  });
+  if (t) add('line', { x1: 0, x2: 350, y1: 120 - (t.kcal / max) * 100, y2: 120 - (t.kcal / max) * 100, stroke: 'currentColor', 'stroke-dasharray': '4 4' });
+  $('#trend').replaceChildren(svg, el('div', t ? `虛線是每日目標 ${t.kcal} kcal` : '', 'muted'));
+}
+
+// ---------- 記錄・問 AI ----------
+function bubble(text, me) {
+  const b = el('div', text, me ? 'msg me' : 'msg');
+  $('#log').append(b);
+  b.scrollIntoView({ block: 'nearest' });
+  return b;
+}
+
+// 把一則訊息存進手機，最多留 200 則
+function keep(node) {
+  state.chat.push({ text: node.textContent, me: node.classList.contains('me') });
+  state.chat.splice(0, Math.max(0, state.chat.length - 200));
+  save();
+}
+
+// 手機照片很大，先縮小再傳，省費用也比較快
+async function shrink(file) {
+  const img = await createImageBitmap(file);
+  const scale = Math.min(1, 1280 / Math.max(img.width, img.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(img.width * scale);
+  c.height = Math.round(img.height * scale);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return { mime: 'image/jpeg', data: c.toDataURL('image/jpeg', 0.85).split(',')[1] };
+}
+
+function context() {
+  const t = goals();
+  const d = state.days[current()];
+  return JSON.stringify({
+    date: current(),
+    today: dateKey(),
+    body: { heightCm: state.profile.height, weightKg: state.profile.weight, age: state.profile.age, sex: state.profile.sex, bodyFatPct: state.profile.fatPct, skeletalMuscleKg: state.profile.smm, goal: state.profile.goal, targetWeightKg: state.profile.targetWeight, weeks: state.profile.weeks },
+    dailyTarget: t,
+    formulaReference: targets(state.profile),
+    eatenAndBurnedToday: totals(d),
+    remaining: t ? remaining(t, d) : null,
+    records: d ?? { foods: [], exercises: [] },
+  });
+}
+
+// AI 估的內容先給使用者看、可修改，按下加入才算數
+function review(result, date) {
+  const foods = result.foods ?? [];
+  const exercises = result.exercises ?? [];
+  if (!foods.length && !exercises.length) return;
+  const form = el('form', undefined, 'card');
+  form.append(el('h2', `確認後加入 ${dayName(date)}（數字是 AI 估的，可以改）`));
+  const rows = [];
+  const field = (wrap, label, value, type = 'number', full = false) => {
+    const l = el('label', label, full ? 'full' : '');
+    const input = el('input');
+    input.type = type;
+    if (type === 'number') { input.min = 0; input.step = 'any'; }
+    input.required = true;
+    input.value = value;
+    l.append(input);
+    wrap.append(l);
+    return input;
+  };
+  const block = (kind, make) => {
+    const wrap = el('div', undefined, 'item');
+    const inputs = make(wrap);
+    const remove = el('button', '不要這筆', 'ghost full');
+    remove.type = 'button';
+    const row = { kind, inputs, gone: false };
+    remove.onclick = () => { row.gone = true; wrap.remove(); };
+    wrap.append(remove);
+    rows.push(row);
+    form.append(wrap);
+  };
+  for (const f of foods) block('foods', (w) => {
+    const [label, meal] = mealSelect(f.meal);
+    w.append(label);
+    return { meal,
+    name: field(w, '食物', f.name, 'text', true),
+    kcal: field(w, '熱量', Math.round(f.kcal)),
+    protein: field(w, '蛋白質', Math.round(f.protein)),
+    carb: field(w, '碳水', Math.round(f.carb)),
+    fat: field(w, '脂肪', Math.round(f.fat)),
+    };
+  });
+  for (const e of exercises) block('exercises', (w) => ({
+    name: field(w, '運動', e.name, 'text', true),
+    minutes: field(w, '分鐘', Math.round(e.minutes)),
+    met: field(w, '強度 MET', e.met),
+  }));
+  const ok = el('button', `加入${dayName(date)}`);
+  form.append(ok);
+  form.onsubmit = (ev) => {
+    ev.preventDefault();
+    if (rows.some((r) => !r.gone && r.kind === 'exercises') && !state.profile.weight) return toast('先到「我的」填身體資料，才能算運動消耗');
+    for (const r of rows.filter((x) => !x.gone)) {
+      const v = Object.fromEntries(Object.entries(r.inputs).map(([k, i]) => [k, k === 'name' || k === 'meal' ? i.value : Number(i.value)]));
+      if (r.kind === 'exercises') v.kcal = exerciseKcal(v.met, v.minutes, state.profile.weight);
+      day(date)[r.kind].push(v);
+    }
+    save(); form.remove(); renderHome();
+    const t = goals();
+    const left = t && remaining(t, state.days[date]);
+    keep(bubble(left ? `已加入。${dayName(date)}剩 ${left.kcal} kcal，蛋白質 ${left.protein} g、碳水 ${left.carb} g、脂肪 ${left.fat} g（負數代表超過）。` : '已加入。'));
+  };
+  $('#pending').replaceChildren(form);
+  form.scrollIntoView({ block: 'start' });
+}
+
+// 已選的照片（最多 4 張，只放在記憶體，不存手機）
+let picked = [];
+function renderThumbs() {
+  $('#thumbs').replaceChildren(...picked.map((file) => {
+    const b = el('button');
+    b.type = 'button';
+    b.setAttribute('aria-label', '移除這張照片');
+    const img = el('img');
+    img.src = URL.createObjectURL(file);
+    img.onload = () => URL.revokeObjectURL(img.src);
+    b.append(img, el('span', '✕'));
+    b.onclick = () => { picked = picked.filter((f) => f !== file); renderThumbs(); };
+    return b;
+  }));
+}
+document.querySelectorAll('.pick').forEach((input) => (input.onchange = () => {
+  const all = [...picked, ...input.files];
+  if (all.length > 4) toast('一次最多 4 張');
+  picked = all.slice(0, 4);
+  input.value = '';
+  renderThumbs();
+}));
+
+$('#chat').onsubmit = async (ev) => {
+  ev.preventDefault();
+  const text = $('#msg').value.trim();
+  const files = [...picked];
+  if (!text && !files.length) return;
+  const { provider, keys, models } = state.ai;
+  if (!keys[provider]) return toast('先到「我的」綁定 AI 金鑰');
+  $('#send').disabled = true;
+  bubble(`${files.length ? `📷×${files.length} ` : ''}${text}`, true);
+  keep($('#log').lastChild);
+  const wait = bubble('AI 思考中…');
+  const date = current();
+  try {
+    const images = await Promise.all(files.map(shrink));
+    const message = text || '請辨識照片中的食物並估算營養素。';
+    const result = await askAI({ provider, key: keys[provider], model: models[provider] || PROVIDERS[provider].models[0], history, context: context(), text: message, images });
+    wait.textContent = result.reply;
+    history.push({ role: 'user', text: message }, { role: 'assistant', text: JSON.stringify(result) });
+    history.splice(0, Math.max(0, history.length - 8));
+    $('#msg').value = '';
+    picked = picked.filter((f) => !files.includes(f));
+    renderThumbs();
+    keep(wait);
+    wait.scrollIntoView({ block: 'nearest' });
+    review(result, date);
+    offerPlan(result);
+  } catch (e) {
+    wait.textContent = `沒有成功：${e.message}`;
+    keep(wait);
+    warnQuota(e);
+  } finally {
+    $('#send').disabled = false;
+  }
+};
+
+$('#manual').onsubmit = (ev) => {
+  ev.preventDefault();
+  const v = Object.fromEntries(new FormData(ev.target));
+  day().foods.push({ meal: v.meal, name: v.name, kcal: +v.kcal, protein: +v.protein, carb: +v.carb, fat: +v.fat });
+  save(); ev.target.reset(); $('#manual [name=meal]').value = v.meal; renderHome(); toast('已加入');
+};
+
+// ---------- 我的 ----------
+const profileForm = $('#profile');
+const aiForm = $('#ai');
+
+function fillProfile() {
+  for (const [k, v] of Object.entries(state.profile)) if (profileForm.elements[k]) profileForm.elements[k].value = v;
+}
+function saveProfile() {
+  const next = Object.fromEntries(new FormData(profileForm));
+  // 身體資料或目標改了，舊的 AI 計畫就不適用
+  if (JSON.stringify(next) !== JSON.stringify(state.profile)) delete state.aiPlan;
+  state.profile = next;
+  save(); renderHome();
+  const t = goals();
+  toast(t ? `每天 ${t.kcal} kcal，蛋白質 ${t.protein} g、碳水 ${t.carb} g、脂肪 ${t.fat} g` : '資料還不夠：請填體脂率，或身高、年齡、性別');
+  return t;
+}
+profileForm.onsubmit = (ev) => { ev.preventDefault(); saveProfile(); };
+
+$('#plan').onclick = () => {
+  if (!profileForm.reportValidity() || !saveProfile()) return;
+  const { provider, keys } = state.ai;
+  if (!keys[provider]) return toast('先在下面綁定 AI 金鑰');
+  if ($('#send').disabled) return toast('AI 還在回覆上一則');
+  document.querySelector('nav [data-tab="chat"]').click();
+  $('#msg').value = '請依我的身體資料和目標，排一份計畫：目標是否合理、一天三餐怎麼吃（附份量）、一週訓練怎麼安排、多久檢查一次。';
+  $('#chat').requestSubmit();
+};
+
+// 讀到的數字只先填進表格，使用者核對後按儲存才算數
+$('#inbody').onchange = async (ev) => {
+  const file = ev.target.files[0];
+  ev.target.value = '';
+  if (!file) return;
+  const { provider, keys, models } = state.ai;
+  if (!keys[provider]) return toast('先在下面綁定 AI 金鑰');
+  toast('AI 讀報告中…');
+  try {
+    const found = await readInBody({ provider, key: keys[provider], model: models[provider] || PROVIDERS[provider].models[0], images: [await shrink(file)] });
+    const filled = Object.entries(found).filter(([k, v]) => v && profileForm.elements[k]);
+    for (const [k, v] of filled) profileForm.elements[k].value = v;
+    toast(filled.length ? `填好 ${filled.length} 項，請核對後按「儲存並計算」` : '看不出數字，請拍清楚一點');
+  } catch (e) {
+    toast(e.message);
+    warnQuota(e);
+  }
+};
+
+// 用量是這支手機自己記的，不是 AI 公司的剩餘額度
+function renderUsage() {
+  const p = state.ai.provider;
+  const s = state.usage?.[p];
+  const today = s?.date === dateKey() ? s : { calls: 0, tokens: 0 };
+  $('#usage').textContent = `這支手機今天用了 ${today.calls} 次、${today.tokens.toLocaleString()} tokens；累計 ${s?.allCalls ?? 0} 次、${(s?.allTokens ?? 0).toLocaleString()} tokens。`;
+  $('#usageLink').href = PROVIDERS[p].usageUrl;
+}
+onUsage((tokens) => {
+  const all = (state.usage ??= {});
+  const s = (all[state.ai.provider] ??= { allCalls: 0, allTokens: 0 });
+  if (s.date !== dateKey()) Object.assign(s, { date: dateKey(), calls: 0, tokens: 0 });
+  s.calls++; s.tokens += tokens; s.allCalls++; s.allTokens += tokens;
+  save(); renderUsage();
+});
+
+function fillAI() {
+  const p = state.ai.provider;
+  aiForm.elements.provider.value = p;
+  aiForm.elements.model.value = state.ai.models[p] || PROVIDERS[p].models[0];
+  aiForm.elements.key.value = state.ai.keys[p] || '';
+  $('#models').replaceChildren(...PROVIDERS[p].models.map((m) => new Option(m, m)));
+  $('#keyLink').href = PROVIDERS[p].keyUrl;
+  renderUsage();
+}
+for (const [id, p] of Object.entries(PROVIDERS)) aiForm.elements.provider.add(new Option(p.name, id));
+aiForm.elements.provider.onchange = (e) => { state.ai.provider = e.target.value; save(); fillAI(); };
+function saveAI() {
+  const p = aiForm.elements.provider.value;
+  state.ai.models[p] = aiForm.elements.model.value.trim();
+  state.ai.keys[p] = aiForm.elements.key.value.trim();
+  save();
+}
+aiForm.onsubmit = (ev) => { ev.preventDefault(); saveAI(); toast('已儲存'); };
+$('#testKey').onclick = async (ev) => {
+  saveAI();
+  const { provider, keys, models } = state.ai;
+  if (!keys[provider]) return toast('請先貼上金鑰');
+  ev.target.disabled = true;
+  toast('測試中…');
+  try {
+    await askAI({ provider, key: keys[provider], model: models[provider], history: [], context: '{}', text: '回覆「好」就好', images: [] });
+    toast('連線成功');
+  } catch (e) {
+    toast(e.message);
+    warnQuota(e);
+  } finally {
+    ev.target.disabled = false;
+  }
+};
+
+$('#export').onclick = () => {
+  const blob = new Blob([JSON.stringify({ profile: state.profile, days: state.days, aiPlan: state.aiPlan })], { type: 'application/json' });
+  const a = el('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `飲控備份-${dateKey()}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+$('#import').onchange = async (ev) => {
+  try {
+    const data = JSON.parse(await ev.target.files[0].text());
+    const okDay = (d) => Array.isArray(d?.foods) && Array.isArray(d?.exercises);
+    if (!data.profile || !data.days || !Object.values(data.days).every(okDay)) throw new Error();
+    if (!confirm('用備份蓋掉目前的紀錄？')) return;
+    state.profile = data.profile;
+    state.days = data.days;
+    const t = validTargets(data.aiPlan?.targets);
+    state.aiPlan = t ? { date: String(data.aiPlan.date), text: String(data.aiPlan.text), targets: t } : undefined;
+    save(); fillProfile(); renderHome(); toast('已還原');
+  } catch {
+    toast('這個檔案不是飲控備份');
+  } finally {
+    ev.target.value = '';
+  }
+};
+$('#wipe').onclick = () => {
+  if (!confirm('清除這支手機上的全部紀錄和金鑰？無法復原。')) return;
+  localStorage.removeItem(STORE);
+  location.reload();
+};
+
+document.querySelectorAll('nav button').forEach((b) => (b.onclick = () => {
+  document.querySelectorAll('nav button').forEach((x) => x.classList.toggle('on', x === b));
+  for (const id of ['home', 'chat', 'me']) $(`#tab-${id}`).hidden = id !== b.dataset.tab;
+  $('#fab').hidden = b.dataset.tab !== 'home';
+  $('main').scrollTop = 0;
+  if (b.dataset.tab === 'me') renderUsage();
+  if (b.dataset.tab === 'chat') $('#log').scrollTop = $('#log').scrollHeight;
+  if (b.dataset.tab === 'home') renderHome();
+}));
+
+$('#prevWeek').onclick = () => shiftWeek(-7);
+$('#nextWeek').onclick = () => shiftWeek(7);
+function shiftWeek(n) {
+  const d = toDate(current());
+  d.setDate(d.getDate() + n);
+  pickDay(dateKey(d));
+}
+$('#backToday').onclick = () => pickDay(null);
+$('#datePick').onchange = (e) => pickDay(e.target.value);
+$('#clearChat').onclick = () => {
+  if (!confirm('清除聊天紀錄？飲食紀錄不會刪。')) return;
+  state.chat.length = 0;
+  history.length = 0;
+  save();
+  $('#log').replaceChildren();
+  $('#pending').replaceChildren();
+};
+$('#fab').onclick = () => document.querySelector('nav [data-tab="chat"]').click();
+
+for (const [label, url] of SOURCES) {
+  const a = el('a', label);
+  a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer';
+  const li = el('li');
+  li.append(a);
+  $('#sources').append(li);
+}
+// iPhone 收起鍵盤後畫面有時會停在偏移的位置，拉回原位
+document.addEventListener('focusout', () => setTimeout(() => {
+  if (!document.activeElement?.matches('input,select,textarea')) window.scrollTo(0, 0);
+}, 100));
+fillProfile();
+fillAI();
+$('#manual').prepend(mealSelect()[0]);
+for (const m of state.chat) bubble(m.text, m.me);
+renderHome();

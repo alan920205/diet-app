@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; connect-src https://api.anthropic.com https://api.openai.com https://generativelanguage.googleapis.com">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#1f7a4d">
+<title>飲控小幫手</title>
+<meta name="description" content="手機上的飲食紀錄：拍照估營養、依 InBody 算增肌目標">
+<meta property="og:type" content="website">
+<meta property="og:title" content="飲控小幫手">
+<meta property="og:description" content="手機上的飲食紀錄：拍照估營養、依 InBody 算增肌目標">
+<meta name="twitter:card" content="summary">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg?v=2">
+<link rel="apple-touch-icon" href="icon-180.png?v=2">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><h1>&#127828; 飲控小幫手</h1><span id="today"></span></header>
+<main>
+  <section id="tab-home">
+    <div id="week" class="card">
+      <div class="weekhead"><button type="button" id="prevWeek" class="ghost" aria-label="上一週">‹</button>
+        <label class="month"><span id="month"></span><input id="datePick" type="date" aria-label="選日期"></label>
+        <button type="button" id="backToday" class="ghost">今天</button>
+        <button type="button" id="nextWeek" class="ghost" aria-label="下一週">›</button></div>
+      <div id="days"></div>
+    </div>
+    <div id="summary" class="card"></div>
+    <details id="planCard" class="card" hidden><summary>我的 AI 飲食與健身計畫</summary><p id="planText" style="white-space:pre-wrap"></p></details>
+    <div class="card"><h2 id="entriesTitle">今天的紀錄</h2><ul id="entries"></ul></div>
+    <div class="card"><h2>最近 7 天熱量</h2><div id="trend"></div></div>
+  </section>
+
+  <section id="tab-chat" hidden>
+    <p id="dayNote" class="card over" hidden></p>
+    <div class="chathead"><span class="muted">聊天紀錄只存在這支手機（照片不存）</span><button type="button" id="clearChat" class="ghost">清除對話</button></div>
+    <div id="log"></div>
+    <div id="pending"></div>
+    <form id="chat" class="card">
+      <textarea id="msg" rows="2" placeholder="例：午餐吃了雞腿便當／剛剛重訓 40 分鐘／我還缺什麼？"></textarea>
+      <div id="thumbs" class="row"></div>
+      <div class="row">
+        <label class="btn ghost">📷 拍照<input class="pick" type="file" accept="image/*" capture="environment" hidden></label>
+        <label class="btn ghost">🖼️ 相簿<input class="pick" type="file" accept="image/*" multiple hidden></label>
+        <button id="send" type="submit">送出</button>
+      </div>
+    </form>
+    <details class="card"><summary>不用 AI，手動記一筆</summary>
+      <form id="manual" class="grid">
+        <label>名稱<input name="name" required></label>
+        <label>熱量 kcal<input name="kcal" type="number" min="0" step="any" required></label>
+        <label>蛋白質 g<input name="protein" type="number" min="0" step="any"></label>
+        <label>碳水 g<input name="carb" type="number" min="0" step="any"></label>
+        <label>脂肪 g<input name="fat" type="number" min="0" step="any"></label>
+        <button type="submit">加入</button>
+      </form>
+    </details>
+  </section>
+
+  <section id="tab-me" hidden>
+    <form id="profile" class="card grid">
+      <h2>身體資料與目標</h2>
+      <label class="btn ghost wide">📄 上傳 InBody 報告，AI 幫您填<input id="inbody" type="file" accept="image/*" hidden></label>
+      <p class="muted">照片會傳給您綁的 AI，建議先裁掉姓名。沒有 InBody 就直接填身高、體重、年齡、性別。</p>
+      <label>身高 cm<input name="height" type="number" step="0.1" min="100" max="250"></label>
+      <label>體重 kg<input name="weight" type="number" step="0.1" min="25" max="300" required></label>
+      <label>年齡（成人）<input name="age" type="number" min="18" max="100"></label>
+      <label>性別<select name="sex"><option value="">請選擇</option><option value="m">男</option><option value="f">女</option></select></label>
+      <label>體脂率 %（選填）<input name="fatPct" type="number" step="0.1" min="3" max="70"></label>
+      <label>骨骼肌重 kg（選填）<input name="smm" type="number" step="0.1" min="5" max="80"></label>
+      <label>基礎代謝 kcal（選填）<input name="bmr" type="number" min="600" max="4000"></label>
+      <label>目標<select name="goal">
+        <option value="lean">增肌（熱量多 10%）</option>
+        <option value="fast">增肌・積極（多 15%）</option>
+        <option value="maintain">維持</option>
+      </select></label>
+      <label>蛋白質 每公斤幾克<select name="proteinPerKg">
+        <option>1.4</option><option selected>1.6</option><option>1.8</option><option>2.0</option>
+      </select></label>
+      <label>目標體重 kg（選填）<input name="targetWeight" type="number" step="0.1" min="25" max="300"></label>
+      <label>想用幾週達成（選填）<input name="weeks" type="number" min="1" max="104"></label>
+      <button type="submit">儲存並計算</button>
+      <button type="button" id="plan" class="ghost wide">🗓️ 請 AI 幫我規劃計畫</button>
+    </form>
+
+    <details id="guide" class="card">
+      <summary>📖 教學：怎麼拿 Gemini API 金鑰</summary>
+      <p class="muted">API 金鑰像一組密碼，讓這個 app 用您的帳號問 AI。Gemini 有免費額度。</p>
+      <ol>
+        <li>打開 <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio 金鑰頁</a>。</li>
+        <li>用 Google 帳號登入（建議個人 Gmail，學校或公司帳號可能被擋）。出現使用條款就閱讀後同意。</li>
+        <li>按「Create API key」（建立 API 金鑰）。若要選專案，用預設的或新建一個。</li>
+        <li>按複製圖示，把金鑰複製起來。</li>
+        <li>回到這頁，往下到「綁定自己的 AI」，AI 公司選 Google Gemini，貼進「API 金鑰」。</li>
+        <li>按「儲存」，再按「測試連線」。</li>
+      </ol>
+      <p class="muted">金鑰不要傳給別人。免費額度的照片和對話，Google 可能拿去改進產品。Google 的畫面文字可能會改版。</p>
+    </details>
+
+    <form id="ai" class="card grid">
+      <h2>綁定自己的 AI</h2>
+      <label>AI 公司<select name="provider"></select></label>
+      <label>模型<input name="model" list="models" required autocomplete="off"><datalist id="models"></datalist></label>
+      <label>API 金鑰<input name="key" type="password" autocomplete="off" spellcheck="false"></label>
+      <p class="muted">&#128202; <span id="usage"></span><a id="usageLink" target="_blank" rel="noopener noreferrer">到官網看剩餘額度</a></p>
+      <p class="muted">金鑰只存在這支手機，使用時直接傳給您選的 AI 公司。到 <a id="keyLink" target="_blank" rel="noopener noreferrer">這裡申請</a>，費用由金鑰的主人付，建議在官網設每月上限。ChatGPT／Claude 的月費會員不等於 API 金鑰。</p>
+      <div class="row"><button type="submit">儲存</button><button type="button" id="testKey" class="ghost">測試連線</button></div>
+    </form>
+
+    <div class="card">
+      <h2>資料</h2>
+      <div class="row">
+        <button type="button" id="export" class="ghost">備份</button>
+        <label class="btn ghost">還原<input id="import" type="file" accept="application/json" hidden></label>
+        <button type="button" id="wipe" class="danger">全部清除</button>
+      </div>
+      <p class="muted">紀錄只存在這支手機的瀏覽器。清瀏覽器資料會一起刪掉，記得偶爾備份（備份檔不含金鑰）。</p>
+    </div>
+
+    <div class="card"><h2>計算依據</h2><ul id="sources"></ul>
+      <p class="muted">這些是健康成人的估算值，不是醫療建議。有糖尿病、腎臟病等狀況，請先問醫師或營養師。</p></div>
+  </section>
+</main>
+<button type="button" id="fab" aria-label="新增紀錄">＋</button>
+<p id="toast" role="status" hidden></p>
+<nav>
+  <button data-tab="home" class="on">今日</button>
+  <button data-tab="chat">記錄・問 AI</button>
+  <button data-tab="me">我的</button>
+</nav>
+<script type="module" src="app.js"></script>
+</body>
+</html>
