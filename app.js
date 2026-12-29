@@ -263,7 +263,7 @@ function renderWorkoutPresets() {
   const list = el('ul');
   for (const preset of state.workoutPresets) {
     const mins = preset.items.reduce((sum, x) => sum + (Number(x.minutes) || 0), 0);
-    const kcal = preset.items.reduce((sum, x) => sum + (Number(x.kcal) || 0), 0);
+    const kcal = preset.items.reduce((sum, x) => sum + workoutItemKcal(x), 0);
     const li = el('li');
     const info = el('span', `${preset.name}・${mins} 分・約 ${kcal} kcal`);
     const actions = el('span', undefined, 'preset-actions');
@@ -281,9 +281,15 @@ function renderWorkoutPresets() {
   box.append(list);
 }
 
+function workoutItemKcal(item) {
+  return Number(item.met) > 0 && Number(state.profile.weight) > 0
+    ? exerciseKcal(Number(item.met), Number(item.minutes) || 0, Number(state.profile.weight))
+    : Number(item.kcal) || 0;
+}
+
 function recordWorkoutPreset(preset) {
   const target = day();
-  for (const item of preset.items) target.exercises.push({ ...item, routineName: preset.name });
+  for (const item of preset.items) target.exercises.push({ ...item, kcal: workoutItemKcal(item), routineName: preset.name });
   save(); renderHome(); toast(`已記錄「${preset.name}」課表`);
 }
 
