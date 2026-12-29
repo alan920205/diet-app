@@ -1,5 +1,6 @@
 // 營養計算（純函式）。出處寫在 SOURCES，畫面「我的」頁會顯示。
 export const SOURCES = [
+  ['食材熱量與營養素參考：衛福部食品藥物管理署「食品營養成分資料庫」（食材樣本值；複合料理與包裝商品以實際標示為準）', 'https://data.gov.tw/en/datasets/8543'],
   ['基礎代謝：370 + 21.6 × 除脂體重(kg)，Cunningham 1991（InBody 有填基礎代謝就用您填的）', 'https://pubmed.ncbi.nlm.nih.gov/1957828/'],
   ['沒有體脂率時：Mifflin-St Jeor 1990（身高、體重、年齡、性別）', 'https://doi.org/10.1093/ajcn/51.2.241'],
   ['日常活動倍數 1.4：FAO/WHO/UNU 久坐或輕度活動的下限，運動另外加', 'https://www.fao.org/4/y5686e/y5686e07.htm'],

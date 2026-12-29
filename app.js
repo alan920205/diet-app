@@ -1,5 +1,5 @@
 import { targets, totals, remaining, exerciseKcal, dateKey, SOURCES } from './calc.js';
-import { PROVIDERS, askAI, readInBody, onUsage } from './ai.js?v=20261229meals5';
+import { PROVIDERS, askAI, readInBody, onUsage } from './ai.js?v=20261229foodcoach1';
 import { renderDiary, savePhotos, dropPhotos, wipePhotos } from './diary.js';
 
 const $ = (s) => document.querySelector(s);
