@@ -1,5 +1,6 @@
 import { targets, totals, remaining, exerciseKcal, dateKey, SOURCES } from './calc.js';
 import { PROVIDERS, askAI, readInBody, onUsage } from './ai.js';
+import { renderDiary, savePhotos, dropPhotos, wipePhotos } from './diary.js';
 
 const $ = (s) => document.querySelector(s);
 const STORE = 'dietapp.v1';
@@ -62,7 +63,7 @@ function offerPlan(result) {
   };
   card.append(el('h2', 'AI 建議的每日目標'), el('p', `${t.kcal} kcal・蛋白質 ${t.protein} g・碳水 ${t.carb} g・脂肪 ${t.fat} g`), ok);
   $('#log').append(card);
-  card.scrollIntoView({ block: 'nearest' });
+  toBottom();
 }
 
 // ---------- 今日 ----------
@@ -163,6 +164,8 @@ function renderEntries(d) {
       if (!confirm(`刪除「${item.name}」？`)) return;
       d[kind].splice(d[kind].indexOf(item), 1);
       save(); renderHome();
+      // 這張照片沒有其他食物在用了，一起刪掉
+      if (item.photo && !Object.values(state.days).some((x) => x.foods.some((f) => f.photo === item.photo))) dropPhotos(item.photo);
     };
     li.append(el('span', text), del);
     list.append(li);
@@ -212,10 +215,12 @@ function renderTrend(t) {
 }
 
 // ---------- 記錄・問 AI ----------
+// 只捲聊天框本身；scrollIntoView 會連整頁一起推動
+const toBottom = () => { $('#log').scrollTop = $('#log').scrollHeight; };
 function bubble(text, me) {
   const b = el('div', text, me ? 'msg me' : 'msg');
   $('#log').append(b);
-  b.scrollIntoView({ block: 'nearest' });
+  toBottom();
   return b;
 }
 
@@ -227,9 +232,9 @@ function keep(node) {
 }
 
 // 手機照片很大，先縮小再傳，省費用也比較快
-async function shrink(file) {
+async function shrink(file, max = 1280) {
   const img = await createImageBitmap(file);
-  const scale = Math.min(1, 1280 / Math.max(img.width, img.height));
+  const scale = Math.min(1, max / Math.max(img.width, img.height));
   const c = document.createElement('canvas');
   c.width = Math.round(img.width * scale);
   c.height = Math.round(img.height * scale);
@@ -253,7 +258,7 @@ function context() {
 }
 
 // AI 估的內容先給使用者看、可修改，按下加入才算數
-function review(result, date) {
+function review(result, date, files = []) {
   const foods = result.foods ?? [];
   const exercises = result.exercises ?? [];
   if (!foods.length && !exercises.length) return;
@@ -300,12 +305,24 @@ function review(result, date) {
   }));
   const ok = el('button', `加入${dayName(date)}`);
   form.append(ok);
-  form.onsubmit = (ev) => {
+  form.onsubmit = async (ev) => {
     ev.preventDefault();
     if (rows.some((r) => !r.gone && r.kind === 'exercises') && !state.profile.weight) return toast('先到「我的」填身體資料，才能算運動消耗');
+    ok.disabled = true;
+    let photo;
+    if (files.length && rows.some((r) => !r.gone && r.kind === 'foods')) {
+      try {
+        const id = Date.now();
+        await savePhotos(id, (await Promise.all(files.map((f) => shrink(f, 800)))).map((i) => `data:${i.mime};base64,${i.data}`));
+        photo = id;
+      } catch {
+        toast('照片沒存到（手機空間可能不足），文字紀錄照常加入');
+      }
+    }
     for (const r of rows.filter((x) => !x.gone)) {
       const v = Object.fromEntries(Object.entries(r.inputs).map(([k, i]) => [k, k === 'name' || k === 'meal' ? i.value : Number(i.value)]));
       if (r.kind === 'exercises') v.kcal = exerciseKcal(v.met, v.minutes, state.profile.weight);
+      if (photo && r.kind === 'foods') v.photo = photo;
       day(date)[r.kind].push(v);
     }
     save(); form.remove(); renderHome();
@@ -319,6 +336,7 @@ function review(result, date) {
 
 // 已選的照片（最多 4 張，只放在記憶體，不存手機）
 let picked = [];
+let waiting = []; // AI 先反問時，照片留到它列出食物那一則
 function renderThumbs() {
   $('#thumbs').replaceChildren(...picked.map((file) => {
     const b = el('button');
@@ -353,7 +371,7 @@ $('#chat').onsubmit = async (ev) => {
   const wait = bubble('AI 思考中…');
   const date = current();
   try {
-    const images = await Promise.all(files.map(shrink));
+    const images = await Promise.all(files.map((f) => shrink(f)));
     const message = text || '請辨識照片中的食物並估算營養素。';
     const result = await askAI({ provider, key: keys[provider], model: models[provider] || PROVIDERS[provider].models[0], history, context: context(), text: message, images });
     wait.textContent = result.reply;
@@ -363,8 +381,10 @@ $('#chat').onsubmit = async (ev) => {
     picked = picked.filter((f) => !files.includes(f));
     renderThumbs();
     keep(wait);
-    wait.scrollIntoView({ block: 'nearest' });
-    review(result, date);
+    toBottom();
+    const photos = files.length ? files : waiting;
+    waiting = result.foods.length ? [] : photos;
+    review(result, date, photos);
     offerPlan(result);
   } catch (e) {
     wait.textContent = `沒有成功：${e.message}`;
@@ -517,18 +537,19 @@ $('#import').onchange = async (ev) => {
   }
 };
 $('#wipe').onclick = () => {
-  if (!confirm('清除這支手機上的全部紀錄和金鑰？無法復原。')) return;
+  if (!confirm('清除這支手機上的全部紀錄、照片和金鑰？無法復原。')) return;
   localStorage.removeItem(STORE);
-  location.reload();
+  wipePhotos().then(() => location.reload());
 };
 
 document.querySelectorAll('nav button').forEach((b) => (b.onclick = () => {
   document.querySelectorAll('nav button').forEach((x) => x.classList.toggle('on', x === b));
-  for (const id of ['home', 'chat', 'me']) $(`#tab-${id}`).hidden = id !== b.dataset.tab;
+  for (const id of ['home', 'chat', 'diary', 'me']) $(`#tab-${id}`).hidden = id !== b.dataset.tab;
   $('#fab').hidden = b.dataset.tab !== 'home';
   $('main').scrollTop = 0;
   if (b.dataset.tab === 'me') renderUsage();
-  if (b.dataset.tab === 'chat') $('#log').scrollTop = $('#log').scrollHeight;
+  if (b.dataset.tab === 'chat') toBottom();
+  if (b.dataset.tab === 'diary') renderDiary($('#tab-diary'), state.days);
   if (b.dataset.tab === 'home') renderHome();
 }));
 

@@ -36,7 +36,7 @@
 
   <section id="tab-chat" hidden>
     <p id="dayNote" class="card over" hidden></p>
-    <div class="chathead"><span class="muted">聊天紀錄只存在這支手機（照片不存）</span><button type="button" id="clearChat" class="ghost">清除對話</button></div>
+    <div class="chathead"><span class="muted">紀錄只存在這支手機</span><button type="button" id="clearChat" class="ghost">清除對話</button></div>
     <div id="log"></div>
     <div id="pending"></div>
     <form id="chat" class="card">
@@ -59,6 +59,8 @@
       </form>
     </details>
   </section>
+
+  <section id="tab-diary" hidden></section>
 
   <section id="tab-me" hidden>
     <form id="profile" class="card grid">
@@ -118,7 +120,7 @@
         <label class="btn ghost">還原<input id="import" type="file" accept="application/json" hidden></label>
         <button type="button" id="wipe" class="danger">全部清除</button>
       </div>
-      <p class="muted">紀錄只存在這支手機的瀏覽器。清瀏覽器資料會一起刪掉，記得偶爾備份（備份檔不含金鑰）。</p>
+      <p class="muted">紀錄只存在這支手機的瀏覽器。清瀏覽器資料會一起刪掉，記得偶爾備份（備份檔不含金鑰和照片）。</p>
     </div>
 
     <div class="card"><h2>計算依據</h2><ul id="sources"></ul>
@@ -130,6 +132,7 @@
 <nav>
   <button data-tab="home" class="on">今日</button>
   <button data-tab="chat">記錄・問 AI</button>
+  <button data-tab="diary">食物日記</button>
   <button data-tab="me">我的</button>
 </nav>
 <script type="module" src="app.js"></script>

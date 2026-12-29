@@ -35,7 +35,9 @@ button:disabled{opacity:.5}
 #trend svg{width:100%;height:auto;fill:var(--accent)}#trend text{fill:var(--muted);font-size:11px}
 #toast{position:fixed;left:12px;right:12px;bottom:88px;background:var(--ink);color:var(--bg);padding:10px 14px;border-radius:10px;margin:0;text-align:center}
 nav{flex:none;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
-nav button{flex:1;background:none;color:var(--muted);border-radius:0;padding:16px 4px}
+nav button{flex:1;background:none;color:var(--muted);border-radius:0;padding:16px 2px;font-size:14px;white-space:nowrap}
+button,.btn{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button:active:not(:disabled),.btn:active{opacity:.6}
 nav button.on{color:var(--accent);font-weight:700}
 a{color:var(--accent);overflow-wrap:anywhere}
 #week{padding:10px 8px}
@@ -71,3 +73,16 @@ ol{list-style:decimal;padding-left:20px;margin:0}ol li{display:list-item}
 #thumbs button{padding:0;background:none;position:relative;line-height:0}
 #thumbs img{width:64px;height:64px;object-fit:cover;border-radius:10px}
 #thumbs span{position:absolute;top:2px;right:2px;background:#000a;color:#fff;border-radius:50%;width:20px;height:20px;line-height:20px;font-size:12px}
+/* 聊天頁固定不捲，只有對話框能滑；打開手動記錄或跳出確認表單時，才讓整頁捲動 */
+#tab-chat:has(>#pending:empty):not(:has(>details[open])){display:flex;flex-direction:column;height:100%}
+#tab-chat:has(>#pending:empty):not(:has(>details[open]))>*{flex:none}
+#tab-chat:has(>#pending:empty):not(:has(>details[open]))>#log{flex:1;height:auto;min-height:96px}
+#tab-chat:has(>#pending:empty):not(:has(>details[open]))>details{margin-bottom:0}
+#log{overscroll-behavior:contain}
+h3{font-size:14px;margin:10px 0 4px}
+.photos{display:flex;flex-wrap:wrap;gap:8px}
+.photos:empty{display:none}
+.photos button{padding:0;background:none;line-height:0}
+.photos img{width:96px;height:96px;object-fit:cover;border-radius:10px;margin-bottom:4px}
+.viewer{position:fixed;inset:0;z-index:9;width:100%;border-radius:0;background:#000e;padding:12px;display:grid;place-items:center}
+.viewer img{max-width:100%;max-height:90dvh;object-fit:contain}
