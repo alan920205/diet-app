@@ -1,5 +1,5 @@
 import { targets, totals, remaining, exerciseKcal, dateKey, SOURCES } from './calc.js';
-import { PROVIDERS, askAI, readInBody, onUsage } from './ai.js?v=20261229foodcoach1';
+import { PROVIDERS, askAI, readInBody, onUsage } from './ai.js?v=20261229dailycontrols1';
 import { renderDiary, savePhotos, dropPhotos, wipePhotos } from './diary.js';
 
 const $ = (s) => document.querySelector(s);
@@ -141,36 +141,16 @@ function renderHome() {
   box.append(macros);
   if (!t) box.append(el('p', '先到「我的」上傳 InBody，或填身高、體重、年齡、性別，就會算出每天該吃多少。', 'muted'));
   renderEntries(d);
-  renderFavoriteFoods();
   renderTrend(t);
   renderWater(d);
   renderExerciseToday(d);
   renderTrendPage();
 }
 
-function renderFavoriteFoods() {
-  const box = $('#favoriteFoods');
-  box.hidden = !state.favoriteFoods.length;
-  box.replaceChildren();
-  if (!state.favoriteFoods.length) return;
-  box.append(el('h2', '常吃食物・高蛋白'), el('p', '點一下就記到今天，不用拍照或問 AI。', 'muted'));
-  const actions = el('div', undefined, 'favorite-list');
-  for (const favorite of state.favoriteFoods) {
-    const item = el('div', undefined, 'favorite-item');
-    const add = el('button', `＋ ${favorite.name}・蛋白質 ${Math.round(Number(favorite.protein) || 0)} g`, 'ghost');
-    add.type = 'button'; add.onclick = () => addFavoriteFood(favorite);
-    const remove = el('button', '移除', 'ghost');
-    remove.type = 'button'; remove.setAttribute('aria-label', `移除常吃食物 ${favorite.name}`);
-    remove.onclick = () => { state.favoriteFoods = state.favoriteFoods.filter(x => x.id !== favorite.id); save(); renderFavoriteFoods(); };
-    item.append(add, remove); actions.append(item);
-  }
-  box.append(actions);
-}
-
 function addFavoriteFood(favorite) {
   const meal = MEALS.includes(favorite.meal) ? favorite.meal : guessMeal();
   day().foods.push({ id: recordId(), meal, name: favorite.name, kcal: Number(favorite.kcal) || 0, protein: Number(favorite.protein) || 0, carb: Number(favorite.carb) || 0, fat: Number(favorite.fat) || 0 });
-  save(); renderHome(); toast(`已記錄「${favorite.name}」`);
+  save(); renderHome(); renderDiaryPage(); toast(`已記錄「${favorite.name}」`);
 }
 
 function saveFavoriteFood(food) {
@@ -184,25 +164,45 @@ function renderWater(d) {
   const box = $('#water');
   const amount = Number(d?.waterMl) || 0;
   box.replaceChildren(el('h2', '喝水紀錄'), el('p', `${amount.toLocaleString()} ml`, 'water-total'));
-  const actions = el('div', undefined, 'row');
-  for (const [label, delta] of [['＋ 250 ml', 250], ['＋ 500 ml', 500], ['－ 250 ml', -250]]) {
-    const b = el('button', label, 'ghost');
+  const actions = el('div', undefined, 'row water-actions');
+  const label = el('label', '每次調整量（ml）', 'water-step');
+  const input = document.createElement('input');
+  input.type = 'number'; input.inputMode = 'numeric'; input.min = '1'; input.max = '10000'; input.step = '1';
+  input.value = String(Math.max(1, Math.min(10000, Math.round(Number(state.waterStepMl) || 250))));
+  label.append(input);
+  input.onchange = () => {
+    const value = Math.max(1, Math.min(10000, Math.round(Number(input.value) || 250)));
+    state.waterStepMl = value; input.value = String(value); save();
+  };
+  actions.append(label);
+  for (const [text, direction] of [['＋ 加水', 1], ['－ 扣除', -1]]) {
+    const b = el('button', text, 'ghost');
     b.type = 'button';
     b.onclick = () => {
       const target = day();
-      target.waterMl = Math.max(0, (Number(target.waterMl) || 0) + delta);
+      const step = Math.max(1, Math.min(10000, Math.round(Number(input.value) || Number(state.waterStepMl) || 250)));
+      state.waterStepMl = step;
+      target.waterMl = Math.max(0, (Number(target.waterMl) || 0) + direction * step);
       save(); renderHome();
     };
     actions.append(b);
   }
-  box.append(actions, el('p', '只記錄飲水量，不設定通用每日目標。', 'muted'));
+  box.append(actions, el('p', '調整量可自行輸入；只記錄飲水量，不設定通用每日目標。', 'muted'));
 }
 
 function renderExerciseToday(d) {
   const box = $('#exerciseToday');
   const items = d?.exercises ?? [];
   box.replaceChildren(el('h2', `${dayName(current())}運動`));
-  box.append(el('p', items.length ? '✅ 今天已有運動紀錄' : '今天還沒有運動紀錄', items.length ? '' : 'muted'));
+  if (items.length) {
+    const total = items.reduce((sum, item) => sum + (Number(item.kcal) || 0), 0);
+    box.append(el('p', `✅ 今天運動消耗約 ${Math.round(total)} kcal`));
+    const list = el('ul', undefined, 'today-exercises');
+    for (const item of items) list.append(el('li', `${item.name}・${Number(item.minutes) || 0} 分鐘・約 ${Math.round(Number(item.kcal) || 0)} kcal`));
+    box.append(list);
+  } else {
+    box.append(el('p', '今天還沒有運動紀錄', 'muted'));
+  }
   if (state.workoutPresets.length) {
     box.append(el('p', '常態課表・點一下直接記錄', 'muted'));
     const actions = el('div', undefined, 'row');
@@ -847,44 +847,23 @@ function renderDiaryPage() {
   const box = $('#tab-diary');
   renderDiary(box, state.days);
   const manager = el('div', undefined, 'card');
-  manager.append(el('h2', '常吃食物／高蛋白清單'), el('p', '先填一次營養資料存起來；之後在「今日」點一下就記錄，不必拍照或呼叫 AI。'));
-  const form = el('form', undefined, 'grid routine-form');
-  const mealLabel = el('label', '常用餐別');
-  const mealInput = document.createElement('select'); mealInput.name = 'meal';
-  for (const meal of MEALS) mealInput.add(new Option(meal));
-  mealInput.value = '點心'; mealLabel.append(mealInput);
-  const fields = {};
-  for (const [label, key, required] of [['名稱', 'name', true], ['熱量 kcal', 'kcal', true], ['蛋白質 g', 'protein', false], ['碳水 g', 'carb', false], ['脂肪 g', 'fat', false]]) {
-    const l = el('label', label, key === 'name' ? 'wide' : '');
-    const input = document.createElement('input'); input.name = key; input.type = key === 'name' ? 'text' : 'number';
-    if (key !== 'name') { input.min = '0'; input.step = 'any'; }
-    input.required = required; fields[key] = input; l.append(input); form.append(l);
-  }
-  form.prepend(mealLabel);
-  const submit = el('button', '加入常吃清單'); submit.type = 'submit'; form.append(submit);
-  form.onsubmit = (ev) => {
-    ev.preventDefault();
-    const name = fields.name.value.trim();
-    if (!name) return;
-    const value = (key) => Math.max(0, Math.round(Number(fields[key].value) || 0));
-    state.favoriteFoods.push({ id: recordId(), meal: mealInput.value, name, kcal: value('kcal'), protein: value('protein'), carb: value('carb'), fat: value('fat') });
-    save(); renderHome(); renderDiaryPage(); toast(`「${name}」已加入常吃清單`);
-  };
-  manager.append(form);
+  manager.append(el('h2', '常吃食物'), el('p', '收藏的品項集中在這裡；按「加入今天」即可記錄。餐點旁的「常吃＋」可收藏。', 'muted'));
   if (state.favoriteFoods.length) {
-    const list = el('ul');
+    const list = el('div', undefined, 'favorite-list');
     for (const food of state.favoriteFoods) {
-      const row = el('li');
-      row.append(el('span', `${food.name}・${food.meal || '餐點'}・${Math.round(Number(food.protein) || 0)} g 蛋白質`));
+      const row = el('div', undefined, 'favorite-item');
+      const add = el('button', `＋ 加入今天：${food.name}・${Math.round(Number(food.kcal) || 0)} kcal`, 'ghost');
+      add.type = 'button'; add.onclick = () => addFavoriteFood(food);
+      row.append(add);
       const remove = el('button', '移除', 'ghost'); remove.type = 'button';
-      remove.onclick = () => { state.favoriteFoods = state.favoriteFoods.filter(x => x.id !== food.id); save(); renderDiaryPage(); renderFavoriteFoods(); };
+      remove.onclick = () => { state.favoriteFoods = state.favoriteFoods.filter(x => x.id !== food.id); save(); renderDiaryPage(); };
       row.append(remove); list.append(row);
     }
     manager.append(list);
   } else {
-    manager.append(el('p', '還沒有常吃項目。可在上方直接新增，或在「今日」餐點旁按「常吃＋」收藏。', 'muted'));
+    manager.append(el('p', '還沒有常吃項目；先在餐點旁按「常吃＋」收藏。', 'muted'));
   }
-  box.prepend(manager);
+  box.append(manager);
 }
 
 document.querySelectorAll('nav button').forEach((b) => (b.onclick = () => {
