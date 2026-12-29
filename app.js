@@ -1,5 +1,5 @@
 import { targets, totals, remaining, exerciseKcal, dateKey, SOURCES } from './calc.js';
-import { PROVIDERS, askAI, readInBody, onUsage } from './ai.js?v=20261229meals3';
+import { PROVIDERS, askAI, readInBody, onUsage } from './ai.js?v=20261229meals4';
 import { renderDiary, savePhotos, dropPhotos, wipePhotos } from './diary.js';
 
 const $ = (s) => document.querySelector(s);
@@ -790,7 +790,7 @@ $('#testKey').onclick = async (ev) => {
 };
 
 $('#export').onclick = () => {
-  const blob = new Blob([JSON.stringify({ profile: state.profile, days: state.days, weighIns: state.weighIns, aiPlan: state.aiPlan, favoriteFoods: state.favoriteFoods })], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify({ profile: state.profile, days: state.days, weighIns: state.weighIns, aiPlan: state.aiPlan, favoriteFoods: state.favoriteFoods, workoutPresets: state.workoutPresets })], { type: 'application/json' });
   const a = el('a');
   a.href = URL.createObjectURL(blob);
   a.download = `飲控備份-${dateKey()}.json`;
@@ -807,6 +807,7 @@ $('#import').onchange = async (ev) => {
     state.days = data.days;
     state.weighIns = data.weighIns && typeof data.weighIns === 'object' ? data.weighIns : {};
     state.favoriteFoods = Array.isArray(data.favoriteFoods) ? data.favoriteFoods : [];
+    state.workoutPresets = Array.isArray(data.workoutPresets) ? data.workoutPresets : [];
     for (const d of Object.values(state.days)) for (const food of d.foods ?? []) ensureFoodId(food);
     const t = validTargets(data.aiPlan?.targets);
     state.aiPlan = t ? { date: String(data.aiPlan.date), text: String(data.aiPlan.text), targets: t } : undefined;
@@ -827,7 +828,30 @@ function renderDiaryPage() {
   const box = $('#tab-diary');
   renderDiary(box, state.days);
   const manager = el('div', undefined, 'card');
-  manager.append(el('h2', '常吃食物／高蛋白清單'), el('p', '在「今日」餐點旁按「常吃＋」，以後可直接點選記錄，不必拍照或呼叫 AI。'));
+  manager.append(el('h2', '常吃食物／高蛋白清單'), el('p', '先填一次營養資料存起來；之後在「今日」點一下就記錄，不必拍照或呼叫 AI。'));
+  const form = el('form', undefined, 'grid routine-form');
+  const mealLabel = el('label', '常用餐別');
+  const mealInput = document.createElement('select'); mealInput.name = 'meal';
+  for (const meal of MEALS) mealInput.add(new Option(meal));
+  mealInput.value = '點心'; mealLabel.append(mealInput);
+  const fields = {};
+  for (const [label, key, required] of [['名稱', 'name', true], ['熱量 kcal', 'kcal', true], ['蛋白質 g', 'protein', false], ['碳水 g', 'carb', false], ['脂肪 g', 'fat', false]]) {
+    const l = el('label', label, key === 'name' ? 'wide' : '');
+    const input = document.createElement('input'); input.name = key; input.type = key === 'name' ? 'text' : 'number';
+    if (key !== 'name') { input.min = '0'; input.step = 'any'; }
+    input.required = required; fields[key] = input; l.append(input); form.append(l);
+  }
+  form.prepend(mealLabel);
+  const submit = el('button', '加入常吃清單'); submit.type = 'submit'; form.append(submit);
+  form.onsubmit = (ev) => {
+    ev.preventDefault();
+    const name = fields.name.value.trim();
+    if (!name) return;
+    const value = (key) => Math.max(0, Math.round(Number(fields[key].value) || 0));
+    state.favoriteFoods.push({ id: recordId(), meal: mealInput.value, name, kcal: value('kcal'), protein: value('protein'), carb: value('carb'), fat: value('fat') });
+    save(); renderHome(); renderDiaryPage(); toast(`「${name}」已加入常吃清單`);
+  };
+  manager.append(form);
   if (state.favoriteFoods.length) {
     const list = el('ul');
     for (const food of state.favoriteFoods) {
@@ -839,7 +863,7 @@ function renderDiaryPage() {
     }
     manager.append(list);
   } else {
-    manager.append(el('p', '還沒有常吃項目。先記錄一餐，再按餐點旁的「常吃＋」收藏。', 'muted'));
+    manager.append(el('p', '還沒有常吃項目。可在上方直接新增，或在「今日」餐點旁按「常吃＋」收藏。', 'muted'));
   }
   box.prepend(manager);
 }
