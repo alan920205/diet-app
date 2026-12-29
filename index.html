@@ -15,7 +15,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg?v=2">
 <link rel="apple-touch-icon" href="icon-180.png?v=2">
-<link rel="stylesheet" href="style.css?v=20261229dailycontrols1">
+<link rel="stylesheet" href="style.css?v=20261230ui1">
 </head>
 <body>
 <header><h1>&#127828; 飲控小幫手</h1><span id="today"></span></header>
@@ -29,11 +29,11 @@
       <div id="days"></div>
     </div>
     <div id="summary" class="card"></div>
-    <div id="water" class="card"></div>
+    <div id="water" class="card compact-water"></div>
     <div id="exerciseToday" class="card"></div>
     <details id="planCard" class="card" hidden><summary>我的 AI 飲食與健身計畫</summary><p id="planText" style="white-space:pre-wrap"></p></details>
+    <div id="favoriteFoods" class="card compact-favorites"></div>
     <div class="card"><h2 id="entriesTitle">今天的紀錄</h2><ul id="entries"></ul></div>
-    <div class="card"><h2>最近 7 天熱量</h2><div id="trend"></div></div>
   </section>
 
   <section id="tab-chat" hidden>
@@ -65,6 +65,7 @@
   <section id="tab-diary" hidden></section>
 
   <section id="tab-trends" hidden>
+    <div class="card"><h2>最近 7 天熱量</h2><div id="trend"></div></div>
     <div class="card">
       <h2>體重紀錄</h2>
       <p class="muted">選上方日期後輸入當天體重；趨勢只用您記錄的數字。</p>
@@ -163,6 +164,6 @@
   <button data-tab="trends">趨勢</button>
   <button data-tab="me">我的</button>
 </nav>
-<script type="module" src="app.js?v=20261229dailycontrols1"></script>
+<script type="module" src="app.js?v=20261230ui1"></script>
 </body>
 </html>

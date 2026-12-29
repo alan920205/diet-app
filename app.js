@@ -1,5 +1,5 @@
 import { targets, totals, remaining, exerciseKcal, dateKey, SOURCES } from './calc.js';
-import { PROVIDERS, askAI, readInBody, onUsage } from './ai.js?v=20261229dailycontrols1';
+import { PROVIDERS, askAI, readInBody, onUsage } from './ai.js?v=20261230ui1';
 import { renderDiary, savePhotos, dropPhotos, wipePhotos } from './diary.js';
 
 const $ = (s) => document.querySelector(s);
@@ -141,10 +141,26 @@ function renderHome() {
   box.append(macros);
   if (!t) box.append(el('p', '先到「我的」上傳 InBody，或填身高、體重、年齡、性別，就會算出每天該吃多少。', 'muted'));
   renderEntries(d);
-  renderTrend(t);
   renderWater(d);
   renderExerciseToday(d);
+  renderFavoriteFoods();
   renderTrendPage();
+}
+
+function renderFavoriteFoods() {
+  const box = $('#favoriteFoods');
+  box.replaceChildren(el('h2', '常用食物'));
+  if (!state.favoriteFoods.length) return box.append(el('p', '目前沒有常用食物；在餐點旁按「常吃＋」即可加入。', 'muted'));
+  const actions = el('div', undefined, 'favorite-list');
+  for (const food of state.favoriteFoods) {
+    const row = el('div', undefined, 'favorite-item');
+    const add = el('button', `＋ ${food.name}・${Math.round(Number(food.kcal) || 0)} kcal`, 'ghost');
+    add.type = 'button'; add.onclick = () => addFavoriteFood(food);
+    const remove = el('button', '移除', 'ghost'); remove.type = 'button';
+    remove.onclick = () => { state.favoriteFoods = state.favoriteFoods.filter(x => x.id !== food.id); save(); renderFavoriteFoods(); };
+    row.append(add, remove); actions.append(row);
+  }
+  box.append(actions);
 }
 
 function addFavoriteFood(favorite) {
@@ -846,24 +862,6 @@ $('#wipe').onclick = () => {
 function renderDiaryPage() {
   const box = $('#tab-diary');
   renderDiary(box, state.days);
-  const manager = el('div', undefined, 'card');
-  manager.append(el('h2', '常吃食物'), el('p', '收藏的品項集中在這裡；按「加入今天」即可記錄。餐點旁的「常吃＋」可收藏。', 'muted'));
-  if (state.favoriteFoods.length) {
-    const list = el('div', undefined, 'favorite-list');
-    for (const food of state.favoriteFoods) {
-      const row = el('div', undefined, 'favorite-item');
-      const add = el('button', `＋ 加入今天：${food.name}・${Math.round(Number(food.kcal) || 0)} kcal`, 'ghost');
-      add.type = 'button'; add.onclick = () => addFavoriteFood(food);
-      row.append(add);
-      const remove = el('button', '移除', 'ghost'); remove.type = 'button';
-      remove.onclick = () => { state.favoriteFoods = state.favoriteFoods.filter(x => x.id !== food.id); save(); renderDiaryPage(); };
-      row.append(remove); list.append(row);
-    }
-    manager.append(list);
-  } else {
-    manager.append(el('p', '還沒有常吃項目；先在餐點旁按「常吃＋」收藏。', 'muted'));
-  }
-  box.append(manager);
 }
 
 document.querySelectorAll('nav button').forEach((b) => (b.onclick = () => {

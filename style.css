@@ -39,6 +39,7 @@ button:disabled{opacity:.5}
 #weightTrend svg{width:100%;height:auto;overflow:visible}#weightTrend text{fill:var(--muted);font-size:10px}
 .weight-field{flex:1;min-width:120px}.water-total{font-size:28px;font-weight:700;margin:4px 0}
 .water-step{flex:1;min-width:105px}.water-step input{margin-top:4px}.today-exercises{margin:0;padding-left:20px}.today-exercises li{margin:4px 0}
+.compact-water{padding:9px 12px;margin-bottom:8px}.compact-water h2{font-size:14px;margin-bottom:2px}.compact-water .water-total{font-size:20px;margin:0}.compact-water .water-actions{margin-top:4px;gap:6px}.compact-water button{padding:6px 10px;font-size:13px}.compact-water .water-step{max-width:125px;font-size:12px}.compact-water .water-step input{padding:6px 8px;font-size:14px}.compact-water>p:last-child{margin:4px 0 0}.compact-favorites{padding:10px 12px}.compact-favorites h2{font-size:14px;margin-bottom:4px}
 .week-metric{display:inline-block;margin:4px 12px 4px 0;font-size:18px;font-weight:700;color:var(--accent)}
 .preset-actions{display:flex;gap:6px;flex:none}.preset-actions button{padding:5px 9px;font-size:13px}
 .routine-form{display:grid;gap:8px;margin:10px 0 14px}.routine-choice{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;font-size:14px}.routine-choice input{width:18px;height:18px;flex:none;padding:0}.routine-form>p{margin:0}
