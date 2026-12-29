@@ -195,6 +195,7 @@ function renderTrendPage() {
     trend.append(el('p', '記錄幾天後，這裡會顯示近 14 天體重變化。', 'muted'));
   } else {
     const values = recorded.map(x => x.value);
+    const lastWeight = recorded[recorded.length - 1].value;
     const min = Math.min(...values) - 0.5, max = Math.max(...values) + 0.5;
     const y = (v) => 118 - ((v - min) / Math.max(1, max - min)) * 90;
     const points = recorded.map(x => `${12 + keys.findIndex(k => k.key === x.key) * 25},${y(x.value)}`).join(' ');
@@ -210,7 +211,7 @@ function renderTrendPage() {
       dot.setAttribute('cx', cx); dot.setAttribute('cy', y(x.value)); dot.setAttribute('r', '4'); dot.setAttribute('fill', 'var(--accent)'); svg.append(dot);
       const label = document.createElementNS(ns, 'text'); label.setAttribute('x', cx); label.setAttribute('y', '139'); label.setAttribute('text-anchor', 'middle'); label.textContent = short(x.key); svg.append(label);
     });
-    trend.append(svg, el('p', `近 14 天：${recorded[0].value.toFixed(1)} → ${recorded.at(-1).value.toFixed(1)} kg（${(recorded.at(-1).value - recorded[0].value >= 0 ? '+' : '')}${(recorded.at(-1).value - recorded[0].value).toFixed(1)} kg）`, 'muted'));
+    trend.append(svg, el('p', `近 14 天：${recorded[0].value.toFixed(1)} → ${lastWeight.toFixed(1)} kg（${(lastWeight - recorded[0].value >= 0 ? '+' : '')}${(lastWeight - recorded[0].value).toFixed(1)} kg）`, 'muted'));
   }
   const selected = toDate(current());
   const monday = new Date(selected); monday.setDate(selected.getDate() - ((selected.getDay() + 6) % 7));
@@ -228,7 +229,8 @@ $('#weightForm').onsubmit = (ev) => {
   if (!(value >= 25 && value <= 300)) return toast('請輸入 25–300 kg 之間的體重');
   const key = current();
   state.weighIns[key] = Math.round(value * 10) / 10;
-  const latest = Object.keys(state.weighIns).sort().at(-1);
+  const dateKeys = Object.keys(state.weighIns).sort();
+  const latest = dateKeys[dateKeys.length - 1];
   if (key >= latest) state.profile.weight = String(state.weighIns[key]);
   save(); renderHome(); toast(`${dayName(current())}體重已記錄`);
 };
