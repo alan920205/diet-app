@@ -54,7 +54,7 @@ export function renderDiary(box, days) {
   const keys = Object.keys(days).filter((k) => days[k].foods.length).sort().reverse();
   box.replaceChildren();
   if (!keys.length) {
-    box.append(make('p', '還沒有紀錄。拍照給 AI 估算，按「加入」後照片就會出現在這裡。', 'card muted'));
+    box.append(make('p', '還沒有紀錄。拍照給 AI 估算，照片就會出現在這裡。', 'card muted'));
     return;
   }
   for (const key of keys.slice(0, shown)) {

@@ -162,10 +162,7 @@ function renderEntries(d) {
     const del = el('button', '刪除', 'ghost');
     del.onclick = () => {
       if (!confirm(`刪除「${item.name}」？`)) return;
-      d[kind].splice(d[kind].indexOf(item), 1);
-      save(); renderHome();
-      // 這張照片沒有其他食物在用了，一起刪掉
-      if (item.photo && !Object.values(state.days).some((x) => x.foods.some((f) => f.photo === item.photo))) dropPhotos(item.photo);
+      removeRecord(current(), kind, item);
     };
     li.append(el('span', text), del);
     list.append(li);
@@ -257,83 +254,91 @@ function context() {
   });
 }
 
-// AI 估的內容先給使用者看、可修改，按下加入才算數
-function review(result, date, files = []) {
-  const foods = result.foods ?? [];
-  const exercises = result.exercises ?? [];
-  if (!foods.length && !exercises.length) return;
-  const form = el('form', undefined, 'card');
-  form.append(el('h2', `確認後加入 ${dayName(date)}（數字是 AI 估的，可以改）`));
-  const rows = [];
-  const field = (wrap, label, value, type = 'number', full = false) => {
-    const l = el('label', label, full ? 'full' : '');
-    const input = el('input');
-    input.type = type;
-    if (type === 'number') { input.min = 0; input.step = 'any'; }
-    input.required = true;
-    input.value = value;
-    l.append(input);
-    wrap.append(l);
-    return input;
-  };
-  const block = (kind, make) => {
-    const wrap = el('div', undefined, 'item');
-    const inputs = make(wrap);
-    const remove = el('button', '不要這筆', 'ghost full');
-    remove.type = 'button';
-    const row = { kind, inputs, gone: false };
-    remove.onclick = () => { row.gone = true; wrap.remove(); };
-    wrap.append(remove);
-    rows.push(row);
-    form.append(wrap);
-  };
-  for (const f of foods) block('foods', (w) => {
-    const [label, meal] = mealSelect(f.meal);
-    w.append(label);
-    return { meal,
-    name: field(w, '食物', f.name, 'text', true),
-    kcal: field(w, '熱量', Math.round(f.kcal)),
-    protein: field(w, '蛋白質', Math.round(f.protein)),
-    carb: field(w, '碳水', Math.round(f.carb)),
-    fat: field(w, '脂肪', Math.round(f.fat)),
-    };
-  });
-  for (const e of exercises) block('exercises', (w) => ({
-    name: field(w, '運動', e.name, 'text', true),
-    minutes: field(w, '分鐘', Math.round(e.minutes)),
-    met: field(w, '強度 MET', e.met),
-  }));
-  const ok = el('button', `加入${dayName(date)}`);
-  form.append(ok);
-  form.onsubmit = async (ev) => {
-    ev.preventDefault();
-    if (rows.some((r) => !r.gone && r.kind === 'exercises') && !state.profile.weight) return toast('先到「我的」填身體資料，才能算運動消耗');
-    ok.disabled = true;
-    let photo;
-    if (files.length && rows.some((r) => !r.gone && r.kind === 'foods')) {
-      try {
-        const id = Date.now();
-        await savePhotos(id, (await Promise.all(files.map((f) => shrink(f, 800)))).map((i) => `data:${i.mime};base64,${i.data}`));
-        photo = id;
-      } catch {
-        toast('照片沒存到（手機空間可能不足），文字紀錄照常加入');
-      }
-    }
-    for (const r of rows.filter((x) => !x.gone)) {
-      const v = Object.fromEntries(Object.entries(r.inputs).map(([k, i]) => [k, k === 'name' || k === 'meal' ? i.value : Number(i.value)]));
-      if (r.kind === 'exercises') v.kcal = exerciseKcal(v.met, v.minutes, state.profile.weight);
-      if (photo && r.kind === 'foods') v.photo = photo;
-      day(date)[r.kind].push(v);
-    }
-    save(); form.remove(); renderHome();
-    const t = goals();
-    const left = t && remaining(t, state.days[date]);
-    keep(bubble(left ? `已加入。${dayName(date)}剩 ${left.kcal} kcal，蛋白質 ${left.protein} g、碳水 ${left.carb} g、脂肪 ${left.fat} g（負數代表超過）。` : '已加入。'));
-  };
-  $('#pending').replaceChildren(form);
-  form.scrollIntoView({ block: 'start' });
+// 刪一筆紀錄；它的照片沒有其他食物在用就一起刪
+function removeRecord(date, kind, item) {
+  const list = state.days[date]?.[kind] ?? [];
+  if (!list.includes(item)) return;
+  list.splice(list.indexOf(item), 1);
+  save(); renderHome();
+  if (item.photo && !Object.values(state.days).some((x) => x.foods.some((f) => f.photo === item.photo))) dropPhotos(item.photo);
 }
 
+// AI 認出的食物和運動直接記下來（照片一起存），卡片上可以改或刪
+async function review(result, date, files = []) {
+  const foods = result.foods ?? [];
+  let exercises = result.exercises ?? [];
+  if (exercises.length && !state.profile.weight) {
+    exercises = [];
+    keep(bubble('運動還沒記：先到「我的」填體重，才能算消耗。填好再跟我說一次。'));
+  }
+  if (!foods.length && !exercises.length) return;
+
+  let photo;
+  if (files.length && foods.length) {
+    try {
+      const id = Date.now();
+      await savePhotos(id, (await Promise.all(files.map((f) => shrink(f, 800)))).map((i) => `data:${i.mime};base64,${i.data}`));
+      photo = id;
+    } catch {
+      toast('照片沒存到（手機空間可能不足），文字紀錄照常記下');
+    }
+  }
+  const num = (v) => Math.max(0, Math.round(Number(v) || 0));
+  const added = [
+    ...foods.map((f) => ['foods', { meal: MEALS.includes(f.meal) ? f.meal : guessMeal(), name: String(f.name), kcal: num(f.kcal), protein: num(f.protein), carb: num(f.carb), fat: num(f.fat), ...(photo && { photo }) }]),
+    ...exercises.map((e) => ['exercises', { name: String(e.name), minutes: num(e.minutes), met: Number(e.met) || 0, kcal: exerciseKcal(Number(e.met) || 0, num(e.minutes), state.profile.weight) }]),
+  ];
+  for (const [kind, item] of added) day(date)[kind].push(item);
+  save(); renderHome();
+
+  const card = el('div', undefined, 'card');
+  card.append(el('h2', `已記到${dayName(date)}（數字是 AI 估的，可以直接改）`));
+  for (const [kind, item] of added) {
+    const wrap = el('div', undefined, 'item');
+    const field = (label, key, full = false) => {
+      const l = el('label', label, full ? 'full' : '');
+      const input = el('input');
+      const text = key === 'name';
+      input.type = text ? 'text' : 'number';
+      if (!text) { input.min = 0; input.step = 'any'; }
+      input.value = item[key];
+      input.onchange = () => {
+        if (text) item.name = input.value.trim() || item.name;
+        else item[key] = Math.max(0, Number(input.value) || 0);
+        if (kind === 'exercises') item.kcal = exerciseKcal(item.met, item.minutes, state.profile.weight);
+        save(); renderHome();
+      };
+      l.append(input);
+      wrap.append(l);
+    };
+    if (kind === 'foods') {
+      const [label, meal] = mealSelect(item.meal);
+      meal.onchange = () => { item.meal = meal.value; save(); renderHome(); };
+      wrap.append(label);
+      field('食物', 'name', true);
+      for (const [label2, key] of [['熱量', 'kcal'], ['蛋白質', 'protein'], ['碳水', 'carb'], ['脂肪', 'fat']]) field(label2, key);
+    } else {
+      field('運動', 'name', true);
+      field('分鐘', 'minutes');
+      field('強度 MET', 'met');
+    }
+    const remove = el('button', '刪掉這筆', 'ghost full');
+    remove.type = 'button';
+    remove.onclick = () => { removeRecord(date, kind, item); wrap.remove(); };
+    wrap.append(remove);
+    card.append(wrap);
+  }
+  const done = el('button', '好了');
+  done.type = 'button';
+  done.onclick = () => card.remove();
+  card.append(done);
+  $('#pending').replaceChildren(card);
+  $('main').scrollTop += card.getBoundingClientRect().top - $('main').getBoundingClientRect().top;
+
+  const t = goals();
+  const left = t && remaining(t, state.days[date]);
+  keep(bubble(left ? `已記錄。${dayName(date)}剩 ${left.kcal} kcal，蛋白質 ${left.protein} g、碳水 ${left.carb} g、脂肪 ${left.fat} g（負數代表超過）。` : '已記錄。'));
+}
 // 已選的照片（最多 4 張，只放在記憶體，不存手機）
 let picked = [];
 let waiting = []; // AI 先反問時，照片留到它列出食物那一則
