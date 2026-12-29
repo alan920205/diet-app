@@ -120,8 +120,6 @@ function renderHome() {
   const box = $('#summary');
   box.replaceChildren();
   const t = goals();
-  $('#planCard').hidden = !state.aiPlan;
-  $('#planText').textContent = state.aiPlan ? `${state.aiPlan.date} 由 AI 規劃\n\n${state.aiPlan.text}` : '';
   const d = state.days[key];
   const sum = totals(d);
   const r = t && remaining(t, d);
@@ -149,7 +147,7 @@ function renderHome() {
 
 function renderFavoriteFoods() {
   const box = $('#favoriteFoods');
-  box.replaceChildren(el('h2', '常用食物'));
+  box.replaceChildren(el('summary', '常用食物'));
   if (!state.favoriteFoods.length) return box.append(el('p', '目前沒有常用食物；在餐點旁按「常吃＋」即可加入。', 'muted'));
   const actions = el('div', undefined, 'favorite-list');
   for (const food of state.favoriteFoods) {
@@ -179,7 +177,7 @@ function saveFavoriteFood(food) {
 function renderWater(d) {
   const box = $('#water');
   const amount = Number(d?.waterMl) || 0;
-  box.replaceChildren(el('h2', '喝水紀錄'), el('p', `${amount.toLocaleString()} ml`, 'water-total'));
+  box.replaceChildren(el('summary', '喝水紀錄'), el('p', `${amount.toLocaleString()} ml`, 'water-total'));
   const actions = el('div', undefined, 'row water-actions');
   const label = el('label', '每次調整量（ml）', 'water-step');
   const input = document.createElement('input');
@@ -209,7 +207,7 @@ function renderWater(d) {
 function renderExerciseToday(d) {
   const box = $('#exerciseToday');
   const items = d?.exercises ?? [];
-  box.replaceChildren(el('h2', `${dayName(current())}運動`));
+  box.replaceChildren(el('summary', `${dayName(current())}運動`));
   if (items.length) {
     const total = items.reduce((sum, item) => sum + (Number(item.kcal) || 0), 0);
     box.append(el('p', `✅ 今天運動消耗約 ${Math.round(total)} kcal`));
