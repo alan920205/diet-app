@@ -1,5 +1,5 @@
 import { targets, totals, remaining, exerciseKcal, dateKey, SOURCES } from './calc.js';
-import { PROVIDERS, askAI, readInBody, onUsage } from './ai.js?v=20261229meals4';
+import { PROVIDERS, askAI, readInBody, onUsage } from './ai.js?v=20261229meals5';
 import { renderDiary, savePhotos, dropPhotos, wipePhotos } from './diary.js';
 
 const $ = (s) => document.querySelector(s);
@@ -261,8 +261,31 @@ function renderTrendPage() {
   const minutes = items.reduce((sum, x) => sum + (Number(x.minutes) || 0), 0);
   const kcal = items.reduce((sum, x) => sum + (Number(x.kcal) || 0), 0);
   const start = dateKey(monday); const endDate = new Date(monday); endDate.setDate(monday.getDate() + 6);
-  $('#exerciseWeek').replaceChildren(el('p', `${short(start)}–${short(dateKey(endDate))}`, 'muted'), el('div', `${items.length} 項運動`, 'week-metric'), el('div', `${minutes} 分鐘`, 'week-metric'), el('div', `約 ${kcal} kcal`, 'week-metric'), el('p', '消耗熱量為估算；每筆運動可在「今日」檢視或刪除。', 'muted'));
+  $('#exerciseWeek').replaceChildren(el('p', `${short(start)}–${short(dateKey(endDate))}`, 'muted'), el('div', `${items.length} 項運動`, 'week-metric'), el('div', `${minutes} 分鐘`, 'week-metric'), el('div', `約 ${kcal} kcal`, 'week-metric'), el('p', '消耗熱量是估算值；選取日期的詳細紀錄在下方。', 'muted'));
+  renderExerciseRecords();
   renderWorkoutPresets();
+}
+
+function renderExerciseRecords() {
+  const box = $('#exerciseRecords');
+  box.replaceChildren();
+  const items = state.days[current()]?.exercises ?? [];
+  if (!items.length) return box.append(el('p', '這天還沒有運動紀錄。', 'muted'));
+  const list = el('ul');
+  items.forEach((item) => {
+    const row = el('li');
+    row.append(el('span', `🏃 ${item.name}・${item.minutes} 分・約 ${item.kcal} kcal`));
+    const del = el('button', '刪除', 'ghost'); del.type = 'button';
+    del.onclick = () => {
+      if (!confirm(`刪除「${item.name}」運動紀錄？`)) return;
+      const exercises = state.days[current()]?.exercises ?? [];
+      const index = exercises.indexOf(item);
+      if (index >= 0) exercises.splice(index, 1);
+      save(); renderHome();
+    };
+    row.append(del); list.append(row);
+  });
+  box.append(list);
 }
 
 function renderWorkoutPresets() {
@@ -402,10 +425,6 @@ function renderEntries(d) {
     group(meal, items.length ? `${Math.round(sum.kcal)} kcal・蛋 ${Math.round(sum.protein)}／碳 ${Math.round(sum.carb)}／脂 ${Math.round(sum.fat)}` : '還沒記');
     for (const f of items) row('foods', f, `${f.name}・${Math.round(f.kcal)} kcal`);
   }
-  const exercises = d?.exercises ?? [];
-  if (!exercises.length) return;
-  group('運動', `消耗 ${totals(d).burned} kcal`);
-  for (const e of exercises) row('exercises', e, `🏃 ${e.name} ${e.minutes} 分・約 ${e.kcal} kcal`);
 }
 
 function editFood(food) {
