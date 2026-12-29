@@ -429,20 +429,37 @@ $('#inbody').onchange = async (ev) => {
 };
 
 // 用量是這支手機自己記的，不是 AI 公司的剩餘額度
+// Gemini 的每日額度照美國太平洋時間換日（台灣下午），其他照手機日期
+const quotaDay = (p) => (p === 'gemini' ? new Date().toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' }) : dateKey());
 function renderUsage() {
   const p = state.ai.provider;
   const s = state.usage?.[p];
-  const today = s?.date === dateKey() ? s : { calls: 0, tokens: 0 };
+  const today = s?.date === quotaDay(p) ? s : { calls: 0, tokens: 0 };
+  const limit = state.limits?.[p];
+  $('#limit').value = limit ?? '';
+  $('#quota').replaceChildren();
+  if (limit) {
+    const pct = Math.max(0, Math.round((1 - today.calls / limit) * 100));
+    $('#quota').append(el('div', `今天剩約 ${pct}%（${Math.max(0, limit - today.calls)} / ${limit} 次）`, pct <= 20 ? 'over' : ''),
+      bar(pct, 100, pct <= 20 ? 'bad' : ''));
+  }
   $('#usage').textContent = `這支手機今天用了 ${today.calls} 次、${today.tokens.toLocaleString()} tokens；累計 ${s?.allCalls ?? 0} 次、${(s?.allTokens ?? 0).toLocaleString()} tokens。`;
   $('#usageLink').href = PROVIDERS[p].usageUrl;
 }
 onUsage((tokens) => {
   const all = (state.usage ??= {});
   const s = (all[state.ai.provider] ??= { allCalls: 0, allTokens: 0 });
-  if (s.date !== dateKey()) Object.assign(s, { date: dateKey(), calls: 0, tokens: 0 });
+  const date = quotaDay(state.ai.provider);
+  if (s.date !== date) Object.assign(s, { date, calls: 0, tokens: 0 });
   s.calls++; s.tokens += tokens; s.allCalls++; s.allTokens += tokens;
   save(); renderUsage();
 });
+
+$('#limit').onchange = (e) => {
+  const n = Math.floor(Number(e.target.value));
+  (state.limits ??= {})[state.ai.provider] = n > 0 ? n : undefined;
+  save(); renderUsage();
+};
 
 function fillAI() {
   const p = state.ai.provider;

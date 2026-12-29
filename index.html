@@ -105,6 +105,8 @@
       <label>AI 公司<select name="provider"></select></label>
       <label>模型<input name="model" list="models" required autocomplete="off"><datalist id="models"></datalist></label>
       <label>API 金鑰<input name="key" type="password" autocomplete="off" spellcheck="false"></label>
+      <div id="quota"></div>
+      <label>每天上限幾次（到官網查了填，才會顯示剩幾 %）<input id="limit" type="number" min="1" step="1" inputmode="numeric"></label>
       <p class="muted">&#128202; <span id="usage"></span><a id="usageLink" target="_blank" rel="noopener noreferrer">到官網看剩餘額度</a></p>
       <p class="muted">金鑰只存在這支手機，使用時直接傳給您選的 AI 公司。到 <a id="keyLink" target="_blank" rel="noopener noreferrer">這裡申請</a>，費用由金鑰的主人付，建議在官網設每月上限。ChatGPT／Claude 的月費會員不等於 API 金鑰。</p>
       <div class="row"><button type="submit">儲存</button><button type="button" id="testKey" class="ghost">測試連線</button></div>
