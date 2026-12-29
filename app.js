@@ -208,6 +208,10 @@ function renderExerciseToday(d) {
   const box = $('#exerciseToday');
   const items = d?.exercises ?? [];
   box.replaceChildren(el('summary', `${dayName(current())}運動`));
+  const steps = el('label', '今日步數');
+  const input = el('input'); input.type = 'number'; input.min = '0'; input.step = '1'; input.inputMode = 'numeric'; input.placeholder = '輸入步數'; input.value = d?.steps ?? '';
+  input.onchange = () => { const target = day(); const value = input.value.trim(); if (value === '') delete target.steps; else target.steps = Math.max(0, Math.floor(Number(value) || 0)); save(); renderExerciseToday(target); };
+  steps.append(input); box.append(steps);
   if (items.length) {
     const total = items.reduce((sum, item) => sum + (Number(item.kcal) || 0), 0);
     box.append(el('p', `✅ 今天運動消耗約 ${Math.round(total)} kcal`));
