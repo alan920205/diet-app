@@ -237,6 +237,7 @@ function renderExerciseToday(d) {
 }
 
 function renderTrendPage() {
+  renderTrend(goals());
   const weight = state.weighIns[current()];
   $('#weightInput').value = weight ?? '';
   const keys = [...Array(14)].map((_, i) => {
