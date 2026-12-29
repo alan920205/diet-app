@@ -10,6 +10,7 @@ export const SCHEMA = obj({
   reply: str,
   newTargets: { type: 'array', items: obj({ kcal: num, protein: num, carb: num, fat: num }) },
   foods: { type: 'array', items: obj({ meal: str, name: str, kcal: num, protein: num, carb: num, fat: num }) },
+  updates: { type: 'array', items: obj({ id: str, name: str, meal: str, kcal: num, protein: num, carb: num, fat: num }) },
   exercises: { type: 'array', items: obj({ name: str, minutes: num, met: num }) },
 });
 
@@ -17,7 +18,7 @@ const SYSTEM = `你是飲食紀錄 app 裡的助手，用繁體中文、口語�
 - 使用者說吃了什麼或傳食物照片：在 foods 列出每項（name 含估計份量），kcal、protein、carb、fat 為該份量的估計值（公克）。meal 填「早餐」「午餐」「晚餐」「點心」其中之一；使用者沒說是哪一餐就填空字串。
 - 一次傳多張照片時，可能是同一餐的不同角度，同一道菜只算一次。
 - 使用者說做了什麼運動：在 exercises 列出 name、minutes、met。MET 參考：重訓 3.5（很吃力 6）、跑步每小時 8 公里 8.5、快走 4.8、單車中等 8、游泳中等 5.8、籃球 7.5、羽球 5.5、瑜伽 2.3。沒說時間就先問，不要猜。
-- foods、exercises 只放「這一則新增、還沒記錄」的項目；只是提問就留空陣列。app 會立刻把它們記下來，所以同一樣東西不要再放第二次；使用者要改或刪舊紀錄時，請他到「今日」頁刪除，不要放進 foods。
+- foods、exercises 只放「這一則新增、還沒記錄」的項目；只是提問就留空陣列。使用者更正已記錄食物（例如「剛才白飯是三碗，不是兩碗」）時，查看 records.foods，找出對應項目，updates 回傳該筆原 id，並按修正後份量重新估算名稱、熱量和營養素；不要把它放進 foods，也不要動其他餐點。若有多筆同名且無法判斷，先問清楚並保持 updates 空白。一般新增才放 foods。
 - 問還缺什麼、剩多少：用附上的 dailyTarget 和紀錄回答，可建議具體食物補足。
 - 每天的營養目標和健身建議由你規劃：依身高、體重、年齡、性別、InBody、目標體重和週數判斷；formulaReference 是公式估算值，只供參考，可以調整並說明理由。
 - 使用者要求規劃或調整計畫時，newTargets 放一筆每日目標（不含運動的日子），reply 寫三餐建議（含份量）、一週訓練安排、多久檢查一次；目標不合理或太快要直說，不要給極端節食。其他情況 newTargets 留空陣列。使用者確認前不算套用。
@@ -91,5 +92,5 @@ export async function askAI({ provider, key, model, history, context, text, imag
   const turns = [...history, { role: 'user', text: `（app 資料：${context}）\n${text}` }];
   const out = await call(provider, { key, model, system: SYSTEM, turns, images, schema: SCHEMA });
   if (typeof out?.reply !== 'string') throw new Error('AI 回覆格式不對，請再試一次');
-  return { reply: out.reply, newTargets: Array.isArray(out.newTargets) ? out.newTargets : [], foods: Array.isArray(out.foods) ? out.foods : [], exercises: Array.isArray(out.exercises) ? out.exercises : [] };
+  return { reply: out.reply, newTargets: Array.isArray(out.newTargets) ? out.newTargets : [], foods: Array.isArray(out.foods) ? out.foods : [], updates: Array.isArray(out.updates) ? out.updates : [], exercises: Array.isArray(out.exercises) ? out.exercises : [] };
 }

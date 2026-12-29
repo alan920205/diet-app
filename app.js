@@ -9,6 +9,7 @@ const state = Object.assign({ profile: {}, days: {}, ai: { provider: 'gemini', m
 state.chat ??= []; // 畫面上的對話（只有文字，存在手機）
 state.history ??= []; // 給 AI 接續上下文的最近幾則
 state.workoutPresets ??= [];
+state.favoriteFoods ??= [];
 const history = state.history;
 
 function save() {
@@ -18,6 +19,9 @@ function save() {
 let viewDay = null; // null 代表今天
 const current = () => viewDay ?? dateKey();
 const day = (key = current()) => (state.days[key] ??= { foods: [], exercises: [] });
+const recordId = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+function ensureFoodId(food) { return food.id ??= recordId(); }
+for (const d of Object.values(state.days)) for (const food of d.foods ?? []) ensureFoodId(food);
 state.weighIns ??= {};
 const toDate = (key) => { const [y, m, d] = key.split('-').map(Number); return new Date(y, m - 1, d); };
 const short = (key) => `${toDate(key).getMonth() + 1}/${toDate(key).getDate()}`;
@@ -137,10 +141,43 @@ function renderHome() {
   box.append(macros);
   if (!t) box.append(el('p', '先到「我的」上傳 InBody，或填身高、體重、年齡、性別，就會算出每天該吃多少。', 'muted'));
   renderEntries(d);
+  renderFavoriteFoods();
   renderTrend(t);
   renderWater(d);
   renderExerciseToday(d);
   renderTrendPage();
+}
+
+function renderFavoriteFoods() {
+  const box = $('#favoriteFoods');
+  box.hidden = !state.favoriteFoods.length;
+  box.replaceChildren();
+  if (!state.favoriteFoods.length) return;
+  box.append(el('h2', '常吃食物・高蛋白'), el('p', '點一下就記到今天，不用拍照或問 AI。', 'muted'));
+  const actions = el('div', undefined, 'favorite-list');
+  for (const favorite of state.favoriteFoods) {
+    const item = el('div', undefined, 'favorite-item');
+    const add = el('button', `＋ ${favorite.name}・蛋白質 ${Math.round(Number(favorite.protein) || 0)} g`, 'ghost');
+    add.type = 'button'; add.onclick = () => addFavoriteFood(favorite);
+    const remove = el('button', '移除', 'ghost');
+    remove.type = 'button'; remove.setAttribute('aria-label', `移除常吃食物 ${favorite.name}`);
+    remove.onclick = () => { state.favoriteFoods = state.favoriteFoods.filter(x => x.id !== favorite.id); save(); renderFavoriteFoods(); };
+    item.append(add, remove); actions.append(item);
+  }
+  box.append(actions);
+}
+
+function addFavoriteFood(favorite) {
+  const meal = MEALS.includes(favorite.meal) ? favorite.meal : guessMeal();
+  day().foods.push({ id: recordId(), meal, name: favorite.name, kcal: Number(favorite.kcal) || 0, protein: Number(favorite.protein) || 0, carb: Number(favorite.carb) || 0, fat: Number(favorite.fat) || 0 });
+  save(); renderHome(); toast(`已記錄「${favorite.name}」`);
+}
+
+function saveFavoriteFood(food) {
+  ensureFoodId(food);
+  if (state.favoriteFoods.some(x => x.sourceId === food.id)) return toast('這項已在常吃清單');
+  state.favoriteFoods.push({ id: recordId(), sourceId: food.id, meal: food.meal, name: food.name, kcal: Number(food.kcal) || 0, protein: Number(food.protein) || 0, carb: Number(food.carb) || 0, fat: Number(food.fat) || 0 });
+  save(); renderHome(); toast(`「${food.name}」已加入常吃清單`);
 }
 
 function renderWater(d) {
@@ -326,12 +363,30 @@ function renderEntries(d) {
   list.replaceChildren();
   const row = (kind, item, text) => {
     const li = el('li');
+    const content = el('span', text);
+    const actions = el('span', undefined, 'entry-actions');
+    if (kind === 'foods') {
+      ensureFoodId(item);
+      const edit = el('button', '編輯', 'ghost');
+      edit.type = 'button';
+      edit.onclick = () => editFood(item);
+      const isFav = state.favoriteFoods.some(x => x.sourceId === item.id);
+      const favorite = el('button', isFav ? '已常吃' : '常吃＋', 'ghost');
+      favorite.type = 'button';
+      favorite.onclick = () => {
+        if (isFav) { state.favoriteFoods = state.favoriteFoods.filter(x => x.sourceId !== item.id); save(); renderHome(); toast('已從常吃清單移除'); }
+        else saveFavoriteFood(item);
+      };
+      actions.append(edit, favorite);
+    }
     const del = el('button', '刪除', 'ghost');
+    del.type = 'button';
     del.onclick = () => {
       if (!confirm(`刪除「${item.name}」？`)) return;
       removeRecord(current(), kind, item);
     };
-    li.append(el('span', text), del);
+    actions.append(del);
+    li.append(content, actions);
     list.append(li);
   };
   const group = (title, note) => {
@@ -351,6 +406,34 @@ function renderEntries(d) {
   if (!exercises.length) return;
   group('運動', `消耗 ${totals(d).burned} kcal`);
   for (const e of exercises) row('exercises', e, `🏃 ${e.name} ${e.minutes} 分・約 ${e.kcal} kcal`);
+}
+
+function editFood(food) {
+  const wrap = el('div', undefined, 'card edit-food');
+  wrap.append(el('h3', `編輯：${food.name}`));
+  const fields = el('div', undefined, 'grid');
+  const [mealLabel, mealInput] = mealSelect(food.meal);
+  fields.append(mealLabel);
+  const inputs = {};
+  for (const [label, key] of [['食物', 'name'], ['熱量 kcal', 'kcal'], ['蛋白質 g', 'protein'], ['碳水 g', 'carb'], ['脂肪 g', 'fat']]) {
+    const l = el('label', label, key === 'name' ? 'wide' : '');
+    const input = el('input'); input.value = food[key] ?? '';
+    input.type = key === 'name' ? 'text' : 'number';
+    if (key !== 'name') { input.min = 0; input.step = 'any'; }
+    inputs[key] = input; l.append(input); fields.append(l);
+  }
+  const buttons = el('div', undefined, 'row wide');
+  const saveEdit = el('button', '儲存修改'); saveEdit.type = 'button';
+  saveEdit.onclick = () => {
+    food.meal = mealInput.value;
+    food.name = inputs.name.value.trim() || food.name;
+    for (const key of ['kcal', 'protein', 'carb', 'fat']) food[key] = Math.max(0, Math.round(Number(inputs[key].value) || 0));
+    for (const favorite of state.favoriteFoods) if (favorite.sourceId === food.id) Object.assign(favorite, { meal: food.meal, name: food.name, kcal: food.kcal, protein: food.protein, carb: food.carb, fat: food.fat });
+    save(); renderHome(); wrap.remove(); toast('餐點已更新');
+  };
+  const cancel = el('button', '取消', 'ghost'); cancel.type = 'button'; cancel.onclick = () => wrap.remove();
+  buttons.append(saveEdit, cancel); fields.append(buttons); wrap.append(fields);
+  $('#tab-home').append(wrap); wrap.scrollIntoView({ block: 'nearest' });
 }
 function renderTrend(t) {
   const days = [...Array(7)].map((_, i) => {
@@ -406,11 +489,11 @@ async function shrink(file, max = 1280) {
   return { mime: 'image/jpeg', data: c.toDataURL('image/jpeg', 0.85).split(',')[1] };
 }
 
-function context() {
+function context(date = current()) {
   const t = goals();
-  const d = state.days[current()];
+  const d = state.days[date];
   return JSON.stringify({
-    date: current(),
+    date,
     today: dateKey(),
     body: { heightCm: state.profile.height, weightKg: state.profile.weight, age: state.profile.age, sex: state.profile.sex, bodyFatPct: state.profile.fatPct, skeletalMuscleKg: state.profile.smm, goal: state.profile.goal, targetWeightKg: state.profile.targetWeight, weeks: state.profile.weeks },
     dailyTarget: t,
@@ -433,12 +516,32 @@ function removeRecord(date, kind, item) {
 // AI 認出的食物和運動直接記下來（照片一起存），卡片上可以改或刪
 async function review(result, date, files = []) {
   const foods = result.foods ?? [];
+  const updates = result.updates ?? [];
   let exercises = result.exercises ?? [];
   if (exercises.length && !state.profile.weight) {
     exercises = [];
     keep(bubble('運動還沒記：先到「我的」填體重，才能算消耗。填好再跟我說一次。'));
   }
-  if (!foods.length && !exercises.length) return;
+  const updated = [];
+  const num = (v) => Math.max(0, Math.round(Number(v) || 0));
+  for (const change of updates) {
+    const existing = day(date).foods.find(f => f.id === change.id);
+    if (!existing) continue;
+    existing.name = String(change.name || existing.name);
+    existing.meal = MEALS.includes(change.meal) ? change.meal : existing.meal;
+    for (const key of ['kcal', 'protein', 'carb', 'fat']) existing[key] = num(change[key]);
+    for (const favorite of state.favoriteFoods) if (favorite.sourceId === existing.id) Object.assign(favorite, { meal: existing.meal, name: existing.name, kcal: existing.kcal, protein: existing.protein, carb: existing.carb, fat: existing.fat });
+    updated.push(existing);
+  }
+  if (!foods.length && !exercises.length) {
+    if (updated.length) {
+      save(); renderHome();
+      const left = goals() && remaining(goals(), state.days[date]);
+      const summary = left ? `還剩 ${left.kcal} kcal、蛋白質 ${left.protein} g、碳水 ${left.carb} g、脂肪 ${left.fat} g。` : '';
+      keep(bubble(`已更正原本的${updated.map(x => `「${x.name}」`).join('、')}紀錄並重算營養素。${summary}`));
+    }
+    return;
+  }
 
   let photo;
   if (files.length && foods.length) {
@@ -450,9 +553,8 @@ async function review(result, date, files = []) {
       toast('照片沒存到（手機空間可能不足），文字紀錄照常記下');
     }
   }
-  const num = (v) => Math.max(0, Math.round(Number(v) || 0));
   const added = [
-    ...foods.map((f) => ['foods', { meal: MEALS.includes(f.meal) ? f.meal : guessMeal(), name: String(f.name), kcal: num(f.kcal), protein: num(f.protein), carb: num(f.carb), fat: num(f.fat), ...(photo && { photo }) }]),
+    ...foods.map((f) => ['foods', { id: recordId(), meal: MEALS.includes(f.meal) ? f.meal : guessMeal(), name: String(f.name), kcal: num(f.kcal), protein: num(f.protein), carb: num(f.carb), fat: num(f.fat), ...(photo && { photo }) }]),
     ...exercises.map((e) => ['exercises', { name: String(e.name), minutes: num(e.minutes), met: Number(e.met) || 0, kcal: exerciseKcal(Number(e.met) || 0, num(e.minutes), state.profile.weight) }]),
   ];
   for (const [kind, item] of added) day(date)[kind].push(item);
@@ -548,7 +650,7 @@ $('#chat').onsubmit = async (ev) => {
   try {
     const images = await Promise.all(files.map((f) => shrink(f)));
     const message = text || '請辨識照片中的食物並估算營養素。';
-    const result = await askAI({ provider, key: keys[provider], model: models[provider] || PROVIDERS[provider].models[0], history, context: context(), text: message, images });
+    const result = await askAI({ provider, key: keys[provider], model: models[provider] || PROVIDERS[provider].models[0], history, context: context(date), text: message, images });
     wait.textContent = result.reply;
     history.push({ role: 'user', text: message }, { role: 'assistant', text: JSON.stringify(result) });
     history.splice(0, Math.max(0, history.length - 8));
@@ -688,7 +790,7 @@ $('#testKey').onclick = async (ev) => {
 };
 
 $('#export').onclick = () => {
-  const blob = new Blob([JSON.stringify({ profile: state.profile, days: state.days, weighIns: state.weighIns, aiPlan: state.aiPlan })], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify({ profile: state.profile, days: state.days, weighIns: state.weighIns, aiPlan: state.aiPlan, favoriteFoods: state.favoriteFoods })], { type: 'application/json' });
   const a = el('a');
   a.href = URL.createObjectURL(blob);
   a.download = `飲控備份-${dateKey()}.json`;
@@ -704,6 +806,8 @@ $('#import').onchange = async (ev) => {
     state.profile = data.profile;
     state.days = data.days;
     state.weighIns = data.weighIns && typeof data.weighIns === 'object' ? data.weighIns : {};
+    state.favoriteFoods = Array.isArray(data.favoriteFoods) ? data.favoriteFoods : [];
+    for (const d of Object.values(state.days)) for (const food of d.foods ?? []) ensureFoodId(food);
     const t = validTargets(data.aiPlan?.targets);
     state.aiPlan = t ? { date: String(data.aiPlan.date), text: String(data.aiPlan.text), targets: t } : undefined;
     save(); fillProfile(); renderHome(); toast('已還原');
@@ -719,6 +823,27 @@ $('#wipe').onclick = () => {
   wipePhotos().then(() => location.reload());
 };
 
+function renderDiaryPage() {
+  const box = $('#tab-diary');
+  renderDiary(box, state.days);
+  const manager = el('div', undefined, 'card');
+  manager.append(el('h2', '常吃食物／高蛋白清單'), el('p', '在「今日」餐點旁按「常吃＋」，以後可直接點選記錄，不必拍照或呼叫 AI。'));
+  if (state.favoriteFoods.length) {
+    const list = el('ul');
+    for (const food of state.favoriteFoods) {
+      const row = el('li');
+      row.append(el('span', `${food.name}・${food.meal || '餐點'}・${Math.round(Number(food.protein) || 0)} g 蛋白質`));
+      const remove = el('button', '移除', 'ghost'); remove.type = 'button';
+      remove.onclick = () => { state.favoriteFoods = state.favoriteFoods.filter(x => x.id !== food.id); save(); renderDiaryPage(); renderFavoriteFoods(); };
+      row.append(remove); list.append(row);
+    }
+    manager.append(list);
+  } else {
+    manager.append(el('p', '還沒有常吃項目。先記錄一餐，再按餐點旁的「常吃＋」收藏。', 'muted'));
+  }
+  box.prepend(manager);
+}
+
 document.querySelectorAll('nav button').forEach((b) => (b.onclick = () => {
   document.querySelectorAll('nav button').forEach((x) => x.classList.toggle('on', x === b));
   for (const id of ['home', 'chat', 'diary', 'trends', 'me']) $(`#tab-${id}`).hidden = id !== b.dataset.tab;
@@ -726,7 +851,7 @@ document.querySelectorAll('nav button').forEach((b) => (b.onclick = () => {
   $('main').scrollTop = 0;
   if (b.dataset.tab === 'me') renderUsage();
   if (b.dataset.tab === 'chat') toBottom();
-  if (b.dataset.tab === 'diary') renderDiary($('#tab-diary'), state.days);
+  if (b.dataset.tab === 'diary') renderDiaryPage();
   if (b.dataset.tab === 'trends') renderTrendPage();
   if (b.dataset.tab === 'home') renderHome();
 }));

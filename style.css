@@ -16,6 +16,9 @@ main{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;width:100%;
 ul{list-style:none;margin:0;padding:0}
 li{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}
 li:last-child{border:0}li button{flex:none;align-self:center;white-space:nowrap}
+.entry-actions{display:flex;align-items:center;justify-content:flex-end;gap:4px;flex:none}.entry-actions button{font-size:12px;padding:6px 8px}
+.favorite-list{display:grid;gap:6px}.favorite-item{display:flex;gap:6px;align-items:center}.favorite-item button:first-child{flex:1;text-align:left}.favorite-item button:last-child{padding-inline:9px}
+.edit-food{margin-top:8px}.edit-food .wide{grid-column:1/-1}
 input,select,textarea{width:100%;min-width:0;font:inherit;font-size:16px;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px}
 label{display:block;font-size:13px}
 .grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:end}
