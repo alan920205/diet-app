@@ -1,4 +1,4 @@
-import { targets, totals, remaining, exerciseKcal, dateKey, SOURCES } from './calc.js';
+﻿import { targets, totals, remaining, exerciseKcal, dateKey, SOURCES } from './calc.js?v=20261230steps1';
 import { PROVIDERS, askAI, readInBody, onUsage } from './ai.js?v=20261230ui1';
 import { renderDiary, savePhotos, dropPhotos, wipePhotos } from './diary.js';
 
@@ -152,7 +152,7 @@ function renderFavoriteFoods() {
   const actions = el('div', undefined, 'favorite-list');
   for (const food of state.favoriteFoods) {
     const row = el('div', undefined, 'favorite-item');
-    const add = el('button', `＋ ${food.name}・${Math.round(Number(food.kcal) || 0)} kcal`, 'ghost');
+    const add = el('button', `＋ ${food.name}・${Math.round(Number(food.kcal) || 0)} kcal・蛋白質 ${Math.round(Number(food.protein) || 0)} g`, 'ghost');
     add.type = 'button'; add.onclick = () => addFavoriteFood(food);
     const remove = el('button', '移除', 'ghost'); remove.type = 'button';
     remove.onclick = () => { state.favoriteFoods = state.favoriteFoods.filter(x => x.id !== food.id); save(); renderFavoriteFoods(); };
@@ -204,6 +204,11 @@ function renderWater(d) {
   box.append(actions, el('p', '調整量可自行輸入；只記錄飲水量，不設定通用每日目標。', 'muted'));
 }
 
+function stepBurned(steps, weight = state.profile.weight) {
+  const w = Number(weight);
+  return w > 0 ? exerciseKcal(3, Math.max(0, Number(steps) || 0) / 100, w) : 0;
+}
+
 function renderExerciseToday(d) {
   const box = $('#exerciseToday');
   const items = d?.exercises ?? [];
@@ -211,8 +216,12 @@ function renderExerciseToday(d) {
   const steps = el('label', '今日步數');
   const input = el('input'); input.type = 'number'; input.min = '0'; input.step = '1'; input.inputMode = 'numeric'; input.placeholder = '輸入步數'; input.value = d?.steps ?? '';
   const saveSteps = el('button', '記錄步數', 'ghost'); saveSteps.type = 'button';
-  saveSteps.onclick = () => { const target = day(); const value = input.value.trim(); if (value === '') { toast('請先輸入步數'); return; } target.steps = Math.max(0, Math.floor(Number(value) || 0)); save(); renderExerciseToday(target); toast(`已記錄 ${target.steps.toLocaleString()} 步`); };
+  saveSteps.onclick = () => { const target = day(); const value = input.value.trim(); if (value === '') { toast('請先輸入步數'); return; } target.steps = Math.max(0, Math.floor(Number(value) || 0)); target.stepsKcal = stepBurned(target.steps); save(); renderExerciseToday(target); toast(`已記錄 ${target.steps.toLocaleString()} 步`); };
   const stepRow = el('div', undefined, 'row'); steps.append(input); stepRow.append(steps, saveSteps); box.append(stepRow);
+  if (d?.steps != null) {
+    const stepKcal = stepBurned(d.steps);
+    box.append(el('p', Number(state.profile.weight) > 0 ? `步數估計消耗約 ${stepKcal.toLocaleString()} kcal（粗估）` : '填寫體重後可估算步數消耗熱量', 'muted'));
+  }
   if (items.length) {
     const total = items.reduce((sum, item) => sum + (Number(item.kcal) || 0), 0);
     box.append(el('p', `✅ 今天運動消耗約 ${Math.round(total)} kcal`));
@@ -347,7 +356,7 @@ function renderWorkoutPresets() {
     const li = el('li');
     const info = el('span', `${preset.name}・${mins} 分・約 ${kcal} kcal`);
     const actions = el('span', undefined, 'preset-actions');
-    const add = el('button', '記錄', 'ghost');
+    const add = el('button', `＋ ${preset.name}`, 'ghost');
     add.type = 'button'; add.onclick = () => recordWorkoutPreset(preset);
     const remove = el('button', '刪除', 'ghost');
     remove.type = 'button';
@@ -731,6 +740,7 @@ function saveProfile() {
   // 身體資料或目標改了，舊的 AI 計畫就不適用
   if (JSON.stringify(next) !== JSON.stringify(state.profile)) delete state.aiPlan;
   state.profile = next;
+  for (const d of Object.values(state.days)) if (d.steps != null) d.stepsKcal = stepBurned(d.steps, next.weight);
   save(); renderHome();
   const t = goals();
   toast(t ? `每天 ${t.kcal} kcal，蛋白質 ${t.protein} g、碳水 ${t.carb} g、脂肪 ${t.fat} g` : '資料還不夠：請填體脂率，或身高、年齡、性別');
@@ -915,3 +925,11 @@ fillAI();
 $('#manual').prepend(mealSelect()[0]);
 for (const m of state.chat) bubble(m.text, m.me);
 renderHome();
+
+
+
+
+
+
+
+

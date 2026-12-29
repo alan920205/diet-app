@@ -1,4 +1,4 @@
-// 營養計算（純函式）。出處寫在 SOURCES，畫面「我的」頁會顯示。
+﻿// 營養計算（純函式）。出處寫在 SOURCES，畫面「我的」頁會顯示。
 export const SOURCES = [
   ['食材熱量與營養素參考：衛福部食品藥物管理署「食品營養成分資料庫」（食材樣本值；複合料理與包裝商品以實際標示為準）', 'https://data.gov.tw/en/datasets/8543'],
   ['基礎代謝：370 + 21.6 × 除脂體重(kg)，Cunningham 1991（InBody 有填基礎代謝就用您填的）', 'https://pubmed.ncbi.nlm.nih.gov/1957828/'],
@@ -6,6 +6,7 @@ export const SOURCES = [
   ['日常活動倍數 1.4：FAO/WHO/UNU 久坐或輕度活動的下限，運動另外加', 'https://www.fao.org/4/y5686e/y5686e07.htm'],
   ['蛋白質 1.4–2.0 g/kg：國際運動營養學會 (ISSN) 2017 立場聲明', 'https://doi.org/10.1186/s12970-017-0177-8'],
   ['增肌熱量盈餘與脂肪 0.5–1.5 g/kg：Iraki 等人 2019', 'https://doi.org/10.3390/sports7070154'],
+  ['步數消耗為粗估：假設每分鐘約 100 步、步行約 3 MET；實際依步速、步幅和地形不同，可能與已記錄運動部分重疊。', 'https://pacompendium.com/walking/'],
   ['運動強度 (MET)：Compendium of Physical Activities', 'https://pacompendium.com/'],
 ];
 
@@ -46,6 +47,7 @@ export function totals(day) {
   const sum = { kcal: 0, protein: 0, carb: 0, fat: 0, burned: 0 };
   for (const f of day?.foods ?? []) for (const k of ['kcal', 'protein', 'carb', 'fat']) sum[k] += Number(f[k]) || 0;
   for (const e of day?.exercises ?? []) sum.burned += Number(e.kcal) || 0;
+  sum.burned += Number(day?.stepsKcal) || 0;
   return sum;
 }
 
@@ -64,3 +66,4 @@ export function dateKey(d = new Date()) {
   const z = (n) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`;
 }
+
