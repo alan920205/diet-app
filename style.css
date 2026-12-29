@@ -33,9 +33,13 @@ button:disabled{opacity:.5}
 .item{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-bottom:12px}
 .item .full{grid-column:1/-1}
 #trend svg{width:100%;height:auto;fill:var(--accent)}#trend text{fill:var(--muted);font-size:11px}
+#weightTrend svg{width:100%;height:auto;overflow:visible}#weightTrend text{fill:var(--muted);font-size:10px}
+.weight-field{flex:1;min-width:120px}.water-total{font-size:28px;font-weight:700;margin:4px 0}
+.week-metric{display:inline-block;margin:4px 12px 4px 0;font-size:18px;font-weight:700;color:var(--accent)}
 #toast{position:fixed;left:12px;right:12px;bottom:88px;background:var(--ink);color:var(--bg);padding:10px 14px;border-radius:10px;margin:0;text-align:center}
 nav{flex:none;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
 nav button{flex:1;background:none;color:var(--muted);border-radius:0;padding:16px 2px;font-size:14px;white-space:nowrap}
+nav button{font-size:12px;padding:14px 1px;min-width:0}
 button,.btn{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 button:active:not(:disabled),.btn:active{opacity:.6}
 nav button.on{color:var(--accent);font-weight:700}

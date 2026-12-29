@@ -17,6 +17,7 @@ function save() {
 let viewDay = null; // null 代表今天
 const current = () => viewDay ?? dateKey();
 const day = (key = current()) => (state.days[key] ??= { foods: [], exercises: [] });
+state.weighIns ??= {};
 const toDate = (key) => { const [y, m, d] = key.split('-').map(Number); return new Date(y, m - 1, d); };
 const short = (key) => `${toDate(key).getMonth() + 1}/${toDate(key).getDate()}`;
 const dayName = (key) => (key === dateKey() ? '今天' : short(key));
@@ -136,7 +137,101 @@ function renderHome() {
   if (!t) box.append(el('p', '先到「我的」上傳 InBody，或填身高、體重、年齡、性別，就會算出每天該吃多少。', 'muted'));
   renderEntries(d);
   renderTrend(t);
+  renderWater(d);
+  renderExerciseToday(d);
+  renderTrendPage();
 }
+
+function renderWater(d) {
+  const box = $('#water');
+  const amount = Number(d?.waterMl) || 0;
+  box.replaceChildren(el('h2', '喝水紀錄'), el('p', `${amount.toLocaleString()} ml`, 'water-total'));
+  const actions = el('div', undefined, 'row');
+  for (const [label, delta] of [['＋ 250 ml', 250], ['＋ 500 ml', 500], ['－ 250 ml', -250]]) {
+    const b = el('button', label, 'ghost');
+    b.type = 'button';
+    b.onclick = () => {
+      const target = day();
+      target.waterMl = Math.max(0, (Number(target.waterMl) || 0) + delta);
+      save(); renderHome();
+    };
+    actions.append(b);
+  }
+  box.append(actions, el('p', '只記錄飲水量，不設定通用每日目標。', 'muted'));
+}
+
+function renderExerciseToday(d) {
+  const box = $('#exerciseToday');
+  const items = d?.exercises ?? [];
+  const count = items.length;
+  const minutes = items.reduce((sum, x) => sum + (Number(x.minutes) || 0), 0);
+  const burned = items.reduce((sum, x) => sum + (Number(x.kcal) || 0), 0);
+  box.replaceChildren(el('h2', `${dayName(current())}運動`));
+  box.append(el('p', count ? `${count} 項・${minutes} 分・約 ${burned} kcal` : '今天還沒有運動紀錄', count ? '' : 'muted'));
+  if (count) {
+    const list = el('ul');
+    for (const x of items) list.append(el('li', `${x.name}・${x.minutes} 分・約 ${x.kcal} kcal`));
+    box.append(list);
+  }
+  const go = el('button', '跟 AI 說我做了什麼運動', 'ghost');
+  go.type = 'button';
+  go.onclick = () => document.querySelector('nav [data-tab="chat"]').click();
+  box.append(go);
+}
+
+function renderTrendPage() {
+  const weight = state.weighIns[current()];
+  $('#weightInput').value = weight ?? '';
+  const keys = [...Array(14)].map((_, i) => {
+    const d = toDate(current());
+    d.setDate(d.getDate() - (13 - i));
+    const key = dateKey(d);
+    return { key, value: Number(state.weighIns[key]) || null };
+  });
+  const recorded = keys.filter(x => x.value !== null);
+  const trend = $('#weightTrend');
+  trend.replaceChildren();
+  if (!recorded.length) {
+    trend.append(el('p', '記錄幾天後，這裡會顯示近 14 天體重變化。', 'muted'));
+  } else {
+    const values = recorded.map(x => x.value);
+    const min = Math.min(...values) - 0.5, max = Math.max(...values) + 0.5;
+    const y = (v) => 118 - ((v - min) / Math.max(1, max - min)) * 90;
+    const points = recorded.map(x => `${12 + keys.findIndex(k => k.key === x.key) * 25},${y(x.value)}`).join(' ');
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 350 145');
+    const line = document.createElementNS(ns, 'polyline');
+    line.setAttribute('points', points); line.setAttribute('fill', 'none'); line.setAttribute('stroke', 'var(--accent)'); line.setAttribute('stroke-width', '3'); line.setAttribute('stroke-linecap', 'round'); line.setAttribute('stroke-linejoin', 'round');
+    svg.append(line);
+    recorded.forEach(x => {
+      const cx = 12 + keys.findIndex(k => k.key === x.key) * 25;
+      const dot = document.createElementNS(ns, 'circle');
+      dot.setAttribute('cx', cx); dot.setAttribute('cy', y(x.value)); dot.setAttribute('r', '4'); dot.setAttribute('fill', 'var(--accent)'); svg.append(dot);
+      const label = document.createElementNS(ns, 'text'); label.setAttribute('x', cx); label.setAttribute('y', '139'); label.setAttribute('text-anchor', 'middle'); label.textContent = short(x.key); svg.append(label);
+    });
+    trend.append(svg, el('p', `近 14 天：${recorded[0].value.toFixed(1)} → ${recorded.at(-1).value.toFixed(1)} kg（${(recorded.at(-1).value - recorded[0].value >= 0 ? '+' : '')}${(recorded.at(-1).value - recorded[0].value).toFixed(1)} kg）`, 'muted'));
+  }
+  const selected = toDate(current());
+  const monday = new Date(selected); monday.setDate(selected.getDate() - ((selected.getDay() + 6) % 7));
+  const week = [...Array(7)].map((_, i) => { const d = new Date(monday); d.setDate(monday.getDate() + i); return state.days[dateKey(d)]; });
+  const items = week.flatMap(d => d?.exercises ?? []);
+  const minutes = items.reduce((sum, x) => sum + (Number(x.minutes) || 0), 0);
+  const kcal = items.reduce((sum, x) => sum + (Number(x.kcal) || 0), 0);
+  const start = dateKey(monday); const endDate = new Date(monday); endDate.setDate(monday.getDate() + 6);
+  $('#exerciseWeek').replaceChildren(el('p', `${short(start)}–${short(dateKey(endDate))}`, 'muted'), el('div', `${items.length} 項運動`, 'week-metric'), el('div', `${minutes} 分鐘`, 'week-metric'), el('div', `約 ${kcal} kcal`, 'week-metric'), el('p', '消耗熱量為估算；每筆運動可在「今日」檢視或刪除。', 'muted'));
+}
+
+$('#weightForm').onsubmit = (ev) => {
+  ev.preventDefault();
+  const value = Number($('#weightInput').value);
+  if (!(value >= 25 && value <= 300)) return toast('請輸入 25–300 kg 之間的體重');
+  const key = current();
+  state.weighIns[key] = Math.round(value * 10) / 10;
+  const latest = Object.keys(state.weighIns).sort().at(-1);
+  if (key >= latest) state.profile.weight = String(state.weighIns[key]);
+  save(); renderHome(); toast(`${dayName(current())}體重已記錄`);
+};
 const MEALS = ['早餐', '午餐', '晚餐', '點心'];
 // 沒說是哪一餐就照現在時間猜，使用者可以改
 function guessMeal() {
@@ -517,7 +612,7 @@ $('#testKey').onclick = async (ev) => {
 };
 
 $('#export').onclick = () => {
-  const blob = new Blob([JSON.stringify({ profile: state.profile, days: state.days, aiPlan: state.aiPlan })], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify({ profile: state.profile, days: state.days, weighIns: state.weighIns, aiPlan: state.aiPlan })], { type: 'application/json' });
   const a = el('a');
   a.href = URL.createObjectURL(blob);
   a.download = `飲控備份-${dateKey()}.json`;
@@ -532,6 +627,7 @@ $('#import').onchange = async (ev) => {
     if (!confirm('用備份蓋掉目前的紀錄？')) return;
     state.profile = data.profile;
     state.days = data.days;
+    state.weighIns = data.weighIns && typeof data.weighIns === 'object' ? data.weighIns : {};
     const t = validTargets(data.aiPlan?.targets);
     state.aiPlan = t ? { date: String(data.aiPlan.date), text: String(data.aiPlan.text), targets: t } : undefined;
     save(); fillProfile(); renderHome(); toast('已還原');
@@ -549,12 +645,13 @@ $('#wipe').onclick = () => {
 
 document.querySelectorAll('nav button').forEach((b) => (b.onclick = () => {
   document.querySelectorAll('nav button').forEach((x) => x.classList.toggle('on', x === b));
-  for (const id of ['home', 'chat', 'diary', 'me']) $(`#tab-${id}`).hidden = id !== b.dataset.tab;
+  for (const id of ['home', 'chat', 'diary', 'trends', 'me']) $(`#tab-${id}`).hidden = id !== b.dataset.tab;
   $('#fab').hidden = b.dataset.tab !== 'home';
   $('main').scrollTop = 0;
   if (b.dataset.tab === 'me') renderUsage();
   if (b.dataset.tab === 'chat') toBottom();
   if (b.dataset.tab === 'diary') renderDiary($('#tab-diary'), state.days);
+  if (b.dataset.tab === 'trends') renderTrendPage();
   if (b.dataset.tab === 'home') renderHome();
 }));
 
