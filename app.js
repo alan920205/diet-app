@@ -210,8 +210,9 @@ function renderExerciseToday(d) {
   box.replaceChildren(el('summary', `${dayName(current())}運動`));
   const steps = el('label', '今日步數');
   const input = el('input'); input.type = 'number'; input.min = '0'; input.step = '1'; input.inputMode = 'numeric'; input.placeholder = '輸入步數'; input.value = d?.steps ?? '';
-  input.onchange = () => { const target = day(); const value = input.value.trim(); if (value === '') delete target.steps; else target.steps = Math.max(0, Math.floor(Number(value) || 0)); save(); renderExerciseToday(target); };
-  steps.append(input); box.append(steps);
+  const saveSteps = el('button', '記錄步數', 'ghost'); saveSteps.type = 'button';
+  saveSteps.onclick = () => { const target = day(); const value = input.value.trim(); if (value === '') { toast('請先輸入步數'); return; } target.steps = Math.max(0, Math.floor(Number(value) || 0)); save(); renderExerciseToday(target); toast(`已記錄 ${target.steps.toLocaleString()} 步`); };
+  const stepRow = el('div', undefined, 'row'); steps.append(input); stepRow.append(steps, saveSteps); box.append(stepRow);
   if (items.length) {
     const total = items.reduce((sum, item) => sum + (Number(item.kcal) || 0), 0);
     box.append(el('p', `✅ 今天運動消耗約 ${Math.round(total)} kcal`));
