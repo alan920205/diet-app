@@ -21,6 +21,8 @@ const short = (key) => `${toDate(key).getMonth() + 1}/${toDate(key).getDate()}`;
 const dayName = (key) => (key === dateKey() ? '今天' : short(key));
 
 // 沒額度要跳出視窗，其他錯誤照原本方式顯示
+// 只用 Gemini：舊版選過別家的人也切回來
+Object.assign(state.ai, { provider: 'gemini', models: {} });
 function warnQuota(e) { if (e.quota) alert(e.message); }
 function el(tag, text, cls) {
   const n = document.createElement(tag);
@@ -429,27 +431,27 @@ $('#inbody').onchange = async (ev) => {
 };
 
 // 用量是這支手機自己記的，不是 AI 公司的剩餘額度
-// Gemini 的每日額度照美國太平洋時間換日（台灣下午），其他照手機日期
-const quotaDay = (p) => (p === 'gemini' ? new Date().toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' }) : dateKey());
+// Gemini 的每日額度照美國太平洋時間換日（台灣下午）
+const quotaDay = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' });
+// Google 沒公布免費版的固定上限，500 是網路整理的估計值，使用者可以改成自己帳號的數字
+const FREE_LIMIT = 500;
 function renderUsage() {
   const p = state.ai.provider;
   const s = state.usage?.[p];
-  const today = s?.date === quotaDay(p) ? s : { calls: 0, tokens: 0 };
-  const limit = state.limits?.[p];
-  $('#limit').value = limit ?? '';
-  $('#quota').replaceChildren();
-  if (limit) {
-    const pct = Math.max(0, Math.round((1 - today.calls / limit) * 100));
-    $('#quota').append(el('div', `今天剩約 ${pct}%（${Math.max(0, limit - today.calls)} / ${limit} 次）`, pct <= 20 ? 'over' : ''),
-      bar(pct, 100, pct <= 20 ? 'bad' : ''));
-  }
+  const today = s?.date === quotaDay() ? s : { calls: 0, tokens: 0 };
+  const own = state.limits?.[p];
+  const limit = own ?? FREE_LIMIT;
+  $('#limit').value = own ?? '';
+  const pct = Math.max(0, Math.floor(((limit - today.calls) * 100) / limit));
+  $('#quota').replaceChildren(el('div', `免費版今天剩約 ${pct}%（${Math.max(0, limit - today.calls)} / ${limit} 次${own ? '' : '，估計值'}）`, pct <= 20 ? 'over' : ''),
+    bar(pct, 100, pct <= 20 ? 'bad' : ''));
   $('#usage').textContent = `這支手機今天用了 ${today.calls} 次、${today.tokens.toLocaleString()} tokens；累計 ${s?.allCalls ?? 0} 次、${(s?.allTokens ?? 0).toLocaleString()} tokens。`;
   $('#usageLink').href = PROVIDERS[p].usageUrl;
 }
 onUsage((tokens) => {
   const all = (state.usage ??= {});
   const s = (all[state.ai.provider] ??= { allCalls: 0, allTokens: 0 });
-  const date = quotaDay(state.ai.provider);
+  const date = quotaDay();
   if (s.date !== date) Object.assign(s, { date, calls: 0, tokens: 0 });
   s.calls++; s.tokens += tokens; s.allCalls++; s.allTokens += tokens;
   save(); renderUsage();
@@ -463,19 +465,12 @@ $('#limit').onchange = (e) => {
 
 function fillAI() {
   const p = state.ai.provider;
-  aiForm.elements.provider.value = p;
-  aiForm.elements.model.value = state.ai.models[p] || PROVIDERS[p].models[0];
   aiForm.elements.key.value = state.ai.keys[p] || '';
-  $('#models').replaceChildren(...PROVIDERS[p].models.map((m) => new Option(m, m)));
   $('#keyLink').href = PROVIDERS[p].keyUrl;
   renderUsage();
 }
-for (const [id, p] of Object.entries(PROVIDERS)) aiForm.elements.provider.add(new Option(p.name, id));
-aiForm.elements.provider.onchange = (e) => { state.ai.provider = e.target.value; save(); fillAI(); };
 function saveAI() {
-  const p = aiForm.elements.provider.value;
-  state.ai.models[p] = aiForm.elements.model.value.trim();
-  state.ai.keys[p] = aiForm.elements.key.value.trim();
+  state.ai.keys.gemini = aiForm.elements.key.value.trim();
   save();
 }
 aiForm.onsubmit = (ev) => { ev.preventDefault(); saveAI(); toast('已儲存'); };
@@ -486,7 +481,7 @@ $('#testKey').onclick = async (ev) => {
   ev.target.disabled = true;
   toast('測試中…');
   try {
-    await askAI({ provider, key: keys[provider], model: models[provider], history: [], context: '{}', text: '回覆「好」就好', images: [] });
+    await askAI({ provider, key: keys[provider], model: PROVIDERS[provider].models[0], history: [], context: '{}', text: '回覆「好」就好', images: [] });
     toast('連線成功');
   } catch (e) {
     toast(e.message);

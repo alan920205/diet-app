@@ -1,8 +1,6 @@
 // 手機直接連 AI 公司，沒有中間主機。每個人用自己的 API 金鑰。
 export const PROVIDERS = {
-  gemini: { name: 'Google Gemini（有免費額度）', models: ['gemini-3.5-flash-lite', 'gemini-3.8-flash'], keyUrl: 'https://aistudio.google.com/apikey', usageUrl: 'https://aistudio.google.com/rate-limit' },
-  openai: { name: 'OpenAI（ChatGPT 的公司）', models: ['gpt-6-luna', 'gpt-6.1-terra'], keyUrl: 'https://platform.openai.com/api-keys', usageUrl: 'https://platform.openai.com/usage' },
-  anthropic: { name: 'Anthropic（Claude 的公司）', models: ['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-haiku-5-5'], keyUrl: 'https://platform.claude.com/settings/keys', usageUrl: 'https://platform.claude.com/usage' },
+  gemini: { name: 'Google Gemini 免費版', models: ['gemini-3.5-flash-lite'], keyUrl: 'https://aistudio.google.com/apikey', usageUrl: 'https://aistudio.google.com/rate-limit' },
 };
 
 const obj = (properties) => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
@@ -27,7 +25,7 @@ const SYSTEM = `你是飲食紀錄 app 裡的助手，用繁體中文、口語�
 - 照片估算有誤差；看不清楚就說明。不做醫療診斷，提到疾病請建議問醫師或營養師。`;
 
 const ERRORS = { 400: '要求被退回（請檢查金鑰和模型名稱）', 401: '金鑰不對', 403: '這把金鑰沒有權限', 404: '找不到這個模型' };
-const NO_QUOTA = 'AI 額度用完了（或短時間問太多次）。\n先等 1 分鐘再試；還是不行，免費額度通常隔天恢復，付費帳號請到 AI 公司官網檢查餘額。\n這段時間仍可用「手動記一筆」。';
+const NO_QUOTA = 'AI 額度用完了（或短時間問太多次）。\n先等 1 分鐘再試；還是不行，免費額度通常隔天恢復（台灣下午重算）。\n這段時間仍可用「手動記一筆」。';
 
 // 每次成功呼叫回報用掉的 token 數，app 自己累計
 let usageListener = () => {};
@@ -67,33 +65,6 @@ const CALLS = {
       response_format: { type: 'text', mime_type: 'application/json', schema },
     });
     return data.steps?.filter((s) => s.type === 'model_output').flatMap((s) => s.content ?? []).filter((c) => c.type === 'text').map((c) => c.text).join('');
-  },
-
-  async openai({ key, model, system, turns, images, schema }) {
-    const input = turns.map((t) => ({ role: t.role, content: t.text }));
-    if (images.length) input.at(-1).content = [{ type: 'input_text', text: turns.at(-1).text }, ...images.map((i) => ({ type: 'input_image', image_url: `data:${i.mime};base64,${i.data}` }))];
-    const data = await post('https://api.openai.com/v1/responses', { authorization: `Bearer ${key}` }, {
-      model, store: false, instructions: system, input,
-      text: { format: { type: 'json_schema', name: 'diet', strict: true, schema } },
-    });
-    const parts = data.output?.filter((o) => o.type === 'message').flatMap((o) => o.content) ?? [];
-    if (parts.some((p) => p.type === 'refusal')) throw new Error('AI 拒絕回答這則內容');
-    return parts.filter((p) => p.type === 'output_text').map((p) => p.text).join('');
-  },
-
-  async anthropic({ key, model, system, turns, images, schema }) {
-    const messages = turns.map((t) => ({ role: t.role, content: t.text }));
-    if (images.length) messages.at(-1).content = [...images.map((i) => ({ type: 'image', source: { type: 'base64', media_type: i.mime, data: i.data } })), { type: 'text', text: turns.at(-1).text }];
-    const headers = { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' };
-    const body = { model, max_tokens: 16000, system, messages, output_config: { effort: 'low', format: { type: 'json_schema', schema } } };
-    // 被安全機制擋下時讓官方自動換模型重試（Haiku 沒有這個功能）
-    if (/^claude-(opus|sonnet)-5-6$/.test(model)) {
-      headers['anthropic-beta'] = 'server-side-fallback-2026-07-01';
-      body.fallbacks = 'default';
-    }
-    const data = await post('https://api.anthropic.com/v1/messages', headers, body);
-    if (data.stop_reason !== 'end_turn') throw new Error('AI 沒有完整回答，請再試一次');
-    return data.content.filter((c) => c.type === 'text').map((c) => c.text).join('');
   },
 };
 

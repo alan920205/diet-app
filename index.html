@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; connect-src https://api.anthropic.com https://api.openai.com https://generativelanguage.googleapis.com">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; connect-src https://generativelanguage.googleapis.com">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#1f7a4d">
 <title>飲控小幫手</title>
@@ -94,7 +94,7 @@
         <li>用 Google 帳號登入（建議個人 Gmail，學校或公司帳號可能被擋）。出現使用條款就閱讀後同意。</li>
         <li>按「Create API key」（建立 API 金鑰）。若要選專案，用預設的或新建一個。</li>
         <li>按複製圖示，把金鑰複製起來。</li>
-        <li>回到這頁，往下到「綁定自己的 AI」，AI 公司選 Google Gemini，貼進「API 金鑰」。</li>
+        <li>回到這頁，往下到「綁定自己的 AI」，貼進「API 金鑰」。</li>
         <li>按「儲存」，再按「測試連線」。</li>
       </ol>
       <p class="muted">金鑰不要傳給別人。免費額度的照片和對話，Google 可能拿去改進產品。Google 的畫面文字可能會改版。</p>
@@ -102,13 +102,12 @@
 
     <form id="ai" class="card grid">
       <h2>綁定自己的 AI</h2>
-      <label>AI 公司<select name="provider"></select></label>
-      <label>模型<input name="model" list="models" required autocomplete="off"><datalist id="models"></datalist></label>
+      <p class="muted">使用 <b>Google Gemini 免費版</b></p>
       <label>API 金鑰<input name="key" type="password" autocomplete="off" spellcheck="false"></label>
       <div id="quota"></div>
-      <label>每天上限幾次（到官網查了填，才會顯示剩幾 %）<input id="limit" type="number" min="1" step="1" inputmode="numeric"></label>
+      <label>每天上限幾次（不填就用估計值 500）<input id="limit" type="number" min="1" step="1" inputmode="numeric"></label>
       <p class="muted">&#128202; <span id="usage"></span><a id="usageLink" target="_blank" rel="noopener noreferrer">到官網看剩餘額度</a></p>
-      <p class="muted">金鑰只存在這支手機，使用時直接傳給您選的 AI 公司。到 <a id="keyLink" target="_blank" rel="noopener noreferrer">這裡申請</a>，費用由金鑰的主人付，建議在官網設每月上限。ChatGPT／Claude 的月費會員不等於 API 金鑰。</p>
+      <p class="muted">金鑰只存在這支手機，使用時直接傳給 Google。到 <a id="keyLink" target="_blank" rel="noopener noreferrer">這裡申請</a>。如果您在 Google 開了付費，超量會收費。</p>
       <div class="row"><button type="submit">儲存</button><button type="button" id="testKey" class="ghost">測試連線</button></div>
     </form>
 
