@@ -216,7 +216,7 @@ function renderExerciseToday(d) {
   const steps = el('label', '今日步數');
   const input = el('input'); input.type = 'number'; input.min = '0'; input.step = '1'; input.inputMode = 'numeric'; input.placeholder = '輸入步數'; input.value = d?.steps ?? '';
   const saveSteps = el('button', '記錄步數', 'ghost'); saveSteps.type = 'button';
-  saveSteps.onclick = () => { const target = day(); const value = input.value.trim(); if (value === '') { toast('請先輸入步數'); return; } target.steps = Math.max(0, Math.floor(Number(value) || 0)); target.stepsKcal = stepBurned(target.steps); save(); renderExerciseToday(target); toast(`已記錄 ${target.steps.toLocaleString()} 步`); };
+  saveSteps.onclick = () => { const target = day(); const value = input.value.trim(); if (value === '') { toast('請先輸入步數'); return; } target.steps = Math.max(0, Math.floor(Number(value) || 0)); target.stepsKcal = stepBurned(target.steps); save(); renderHome(); toast(`已記錄 ${target.steps.toLocaleString()} 步`); };
   const stepRow = el('div', undefined, 'row'); steps.append(input); stepRow.append(steps, saveSteps); box.append(stepRow);
   if (d?.steps != null) {
     const stepKcal = stepBurned(d.steps);
@@ -925,6 +925,7 @@ fillAI();
 $('#manual').prepend(mealSelect()[0]);
 for (const m of state.chat) bubble(m.text, m.me);
 renderHome();
+
 
 
 
