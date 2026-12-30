@@ -1,4 +1,4 @@
-﻿import { targets, totals, remaining, exerciseKcal, dateKey, SOURCES } from './calc.js?v=20261230steps1';
+import { targets, totals, remaining, exerciseKcal, dateKey, SOURCES } from './calc.js?v=lift1230';
 import { PROVIDERS, askAI, readInBody, onUsage } from './ai.js?v=20261230ui1';
 import { renderDiary, savePhotos, dropPhotos, wipePhotos } from './diary.js';
 
@@ -204,24 +204,10 @@ function renderWater(d) {
   box.append(actions, el('p', '調整量可自行輸入；只記錄飲水量，不設定通用每日目標。', 'muted'));
 }
 
-function stepBurned(steps, weight = state.profile.weight) {
-  const w = Number(weight);
-  return w > 0 ? exerciseKcal(3, Math.max(0, Number(steps) || 0) / 100, w) : 0;
-}
-
 function renderExerciseToday(d) {
   const box = $('#exerciseToday');
   const items = d?.exercises ?? [];
   box.replaceChildren(el('summary', `${dayName(current())}運動`));
-  const steps = el('label', '今日步數');
-  const input = el('input'); input.type = 'number'; input.min = '0'; input.step = '1'; input.inputMode = 'numeric'; input.placeholder = '輸入步數'; input.value = d?.steps ?? '';
-  const saveSteps = el('button', '記錄步數', 'ghost'); saveSteps.type = 'button';
-  saveSteps.onclick = () => { const target = day(); const value = input.value.trim(); if (value === '') { toast('請先輸入步數'); return; } target.steps = Math.max(0, Math.floor(Number(value) || 0)); target.stepsKcal = stepBurned(target.steps); save(); renderHome(); toast(`已記錄 ${target.steps.toLocaleString()} 步`); };
-  const stepRow = el('div', undefined, 'row'); steps.append(input); stepRow.append(steps, saveSteps); box.append(stepRow);
-  if (d?.steps != null) {
-    const stepKcal = stepBurned(d.steps);
-    box.append(el('p', Number(state.profile.weight) > 0 ? `步數估計消耗約 ${stepKcal.toLocaleString()} kcal（粗估）` : '填寫體重後可估算步數消耗熱量', 'muted'));
-  }
   if (items.length) {
     const total = items.reduce((sum, item) => sum + (Number(item.kcal) || 0), 0);
     box.append(el('p', `✅ 今天運動消耗約 ${Math.round(total)} kcal`));
@@ -232,10 +218,10 @@ function renderExerciseToday(d) {
     box.append(el('p', '今天還沒有運動紀錄', 'muted'));
   }
   if (state.workoutPresets.length) {
-    box.append(el('p', '常態課表・點一下直接記錄', 'muted'));
+    box.append(el('p', '常態課表', 'muted'));
     const actions = el('div', undefined, 'row');
     for (const preset of state.workoutPresets) {
-      const add = el('button', `＋ ${preset.name}`, 'ghost');
+      const add = el('button', `${preset.strength?'開始':'＋'} ${preset.name}`, 'ghost');
       add.type = 'button';
       add.onclick = () => recordWorkoutPreset(preset);
       actions.append(add);
@@ -299,11 +285,14 @@ function renderExerciseRecords() {
   const box = $('#exerciseRecords');
   box.replaceChildren();
   const items = state.days[current()]?.exercises ?? [];
-  if (!items.length) return box.append(el('p', '這天還沒有運動紀錄。', 'muted'));
   const list = el('ul');
   items.forEach((item) => {
     const row = el('li');
     row.append(el('span', `🏃 ${item.name}・${item.minutes} 分・約 ${item.kcal} kcal`));
+    if(item.lifts) {
+      row.firstChild.textContent='🏋️ '+item.name+(item.minutes?'・'+item.minutes+' 分':'')+(item.kcal?'・約 '+item.kcal+' kcal':'・未計熱量');
+      for(const x of item.lifts) row.firstChild.append(el('div',`${x.name}・${x.sets} 組 × ${x.reps} 次・${x.weight==null?'自體重':x.weight+' kg'}`,'muted'));
+    }
     const del = el('button', '刪除', 'ghost'); del.type = 'button';
     del.onclick = () => {
       if (!confirm(`刪除「${item.name}」運動紀錄？`)) return;
@@ -314,13 +303,24 @@ function renderExerciseRecords() {
     };
     row.append(del); list.append(row);
   });
+  if(!items.length) return box.append(el('p','這天還沒有運動紀錄。','muted'));
   box.append(list);
 }
 
 function renderWorkoutPresets() {
   const box = $('#workoutPresets');
   box.replaceChildren();
-  const selectedExercises = state.days[current()]?.exercises ?? [];
+  const form = el('form', undefined, 'routine-form');
+  const name = el('input'); name.required = true; name.placeholder = '例如：上半身 A';
+  const move = el('input'); move.placeholder = '動作名稱，例如：臥推';
+  const moves = el('div', undefined, 'routine-movements');
+  const addMove = el('button', '＋ 加動作', 'ghost'); addMove.type = 'button';
+  addMove.onclick = () => { if (!move.value.trim()) return toast('先輸入動作名稱'); const row=el('div',undefined,'routine-movement'); row.append(el('span',move.value.trim())); const del=el('button','移除','ghost'); del.type='button'; del.onclick=()=>row.remove(); row.append(del); row.dataset.move=move.value.trim(); moves.append(row); move.value=''; };
+  const create = el('button', '建立常態課表'); create.type = 'submit';
+  form.append(el('label','課表名稱'), name, el('label','加入訓練動作'), move, addMove, moves, create);
+  form.onsubmit = ev => { ev.preventDefault(); if(!name.value.trim())return toast('請填課表名稱'); if (move.value.trim()) addMove.click(); const items=[...moves.children].map(row=>({name:row.dataset.move,minutes:0,met:0,kcal:0})); if(!items.length)return toast('請先加入至少一個動作'); state.workoutPresets.push({strength:true,id:recordId(),name:name.value.trim(),items}); save(); renderHome(); toast('常態課表已建立'); };
+  box.append(form);
+  const selectedExercises = (state.days[current()]?.exercises ?? []).filter(x=>!x.lifts);
   if (selectedExercises.length) {
     const form = el('form', undefined, 'routine-form');
     const nameLabel = el('label', '課表名稱，例如：上半身、下半身');
@@ -345,18 +345,14 @@ function renderWorkoutPresets() {
       save(); renderHome(); toast(`「${name}」已存成常態課表`);
     };
     box.append(form);
-  } else {
-    box.append(el('p', '選到有運動紀錄的日期後，可把當天整套課表存成常態。', 'muted'));
   }
   if (!state.workoutPresets.length) return;
   const list = el('ul');
   for (const preset of state.workoutPresets) {
-    const mins = preset.items.reduce((sum, x) => sum + (Number(x.minutes) || 0), 0);
-    const kcal = preset.items.reduce((sum, x) => sum + workoutItemKcal(x), 0);
     const li = el('li');
-    const info = el('span', `${preset.name}・${mins} 分・約 ${kcal} kcal`);
+    const info = el('span', `${preset.name}・${preset.items.map(x=>x.name).join('、')}`);
     const actions = el('span', undefined, 'preset-actions');
-    const add = el('button', `＋ ${preset.name}`, 'ghost');
+    const add = el('button', '開始訓練／記錄', 'ghost');
     add.type = 'button'; add.onclick = () => recordWorkoutPreset(preset);
     const remove = el('button', '刪除', 'ghost');
     remove.type = 'button';
@@ -365,6 +361,12 @@ function renderWorkoutPresets() {
       state.workoutPresets = state.workoutPresets.filter(x => x.id !== preset.id);
       save(); renderHome();
     };
+    if(!preset.strength){
+      const quick=el('button','一鍵記錄','ghost');
+      quick.onclick=()=>recordWorkoutPreset(preset);
+      add.onclick=()=>openTraining(preset);
+      actions.append(quick);
+    }
     actions.append(add, remove); li.append(info, actions); list.append(li);
   }
   box.append(list);
@@ -377,9 +379,28 @@ function workoutItemKcal(item) {
 }
 
 function recordWorkoutPreset(preset) {
+  if(preset.strength) return openTraining(preset);
   const target = day();
   for (const item of preset.items) target.exercises.push({ ...item, kcal: workoutItemKcal(item), routineName: preset.name });
   save(); renderHome(); toast(`已記錄「${preset.name}」課表`);
+}
+
+function openTraining(preset) {
+  document.querySelector('nav [data-tab="trends"]').click();
+  const key=current();
+  const form=el('form',undefined,'routine-session'); form.append(el('h3',`記錄「${preset.name}」`)); const values=[];
+  preset.items.forEach(item=>{ const field=el('fieldset'); field.append(el('legend',item.name)); const sets=el('input'); sets.type='number'; sets.required=true;sets.min='1'; sets.value=item.sets||3; sets.setAttribute('aria-label',item.name+'組數'); const reps=el('input'); reps.type='number'; reps.required=true;reps.min='1'; reps.value=item.reps||10; reps.setAttribute('aria-label',item.name+'每組次數'); const weight=el('input'); weight.type='number'; weight.min='0'; weight.step='any'; weight.value=item.weight??''; weight.placeholder='可留空'; weight.setAttribute('aria-label',item.name+'重量公斤'); field.append(el('label','組數'),sets,el('label','每組次數'),reps,el('label','重量 kg'),weight); form.append(field); values.push({item,sets,reps,weight}); });
+  const minutes=el('input'); minutes.type='number'; minutes.min='0'; minutes.placeholder='選填';
+  const kcal=el('input'); kcal.type='number'; kcal.min='0'; kcal.placeholder='選填，例如手錶數值';
+  if(!preset.strength){
+    minutes.value=preset.items.reduce((n,x)=>n+Number(x.minutes||0),0);
+    kcal.value=preset.items.reduce((n,x)=>n+workoutItemKcal(x),0);
+  }
+  form.append(el('label','總時間（分鐘）'),minutes,el('label','消耗（kcal，空白不計）'),kcal);
+  const saveSession=el('button','保存本次訓練'); saveSession.type='submit'; const cancel=el('button','取消','ghost'); cancel.type='button'; cancel.onclick=()=>form.remove(); form.append(saveSession,cancel);
+  form.onsubmit=ev=>{ev.preventDefault(); const items=values.map(({item,sets,reps,weight})=>({...item,sets:+sets.value,reps:+reps.value,weight:weight.value===''?null:+weight.value})); day(key).exercises.push({name:preset.name,lifts:items,minutes:+minutes.value,kcal:+kcal.value,createdAt:Date.now()});
+    save(); renderHome(); $('#exerciseRecords').scrollIntoView(); toast('本次訓練已保存');};
+  $('#workoutPresets').prepend(form); form.scrollIntoView();
 }
 
 $('#weightForm').onsubmit = (ev) => {
@@ -548,7 +569,7 @@ function context(date = current()) {
     formulaReference: targets(state.profile),
     eatenAndBurnedToday: totals(d),
     remaining: t ? remaining(t, d) : null,
-    records: d ?? { foods: [], exercises: [] },
+    records: { foods:d?.foods??[], exercises:(d?.exercises??[]).map(({lifts,...rest})=>rest) },
   });
 }
 
@@ -740,7 +761,6 @@ function saveProfile() {
   // 身體資料或目標改了，舊的 AI 計畫就不適用
   if (JSON.stringify(next) !== JSON.stringify(state.profile)) delete state.aiPlan;
   state.profile = next;
-  for (const d of Object.values(state.days)) if (d.steps != null) d.stepsKcal = stepBurned(d.steps, next.weight);
   save(); renderHome();
   const t = goals();
   toast(t ? `每天 ${t.kcal} kcal，蛋白質 ${t.protein} g、碳水 ${t.carb} g、脂肪 ${t.fat} g` : '資料還不夠：請填體脂率，或身高、年齡、性別');
@@ -925,12 +945,3 @@ fillAI();
 $('#manual').prepend(mealSelect()[0]);
 for (const m of state.chat) bubble(m.text, m.me);
 renderHome();
-
-
-
-
-
-
-
-
-
