@@ -107,3 +107,29 @@ h3{font-size:14px;margin:10px 0 4px}
 #workoutPresets,#exerciseRecords{overflow-wrap:anywhere}
 #workoutPresets input{min-width:0;max-width:100%;font-size:16px}
 #workoutPresets li,.preset-actions{flex-wrap:wrap}
+
+nav button.on{box-shadow:inset 0 3px var(--accent);background:color-mix(in srgb,var(--accent) 9%,transparent)}
+#training:not(:empty)~.card{display:none}
+.gym-plans,.gym-history,.gym-session{overflow-wrap:anywhere;--tone:#5483d2;border-top:4px solid var(--tone)}
+.gym-history{--tone:#cb8931}
+.gym-session{--tone:#21866c}
+.gym-head{background:#15594c;color:white;border-radius:12px;padding:14px}
+.gym-head h2{margin:6px 0 0;color:white}
+.gym-plans summary,.gym-history summary{cursor:pointer;padding:12px 4px;font-weight:600}
+.gym-history li,#workoutPresets li,.movement{display:block;padding:12px;margin:10px 0;border:0;border-radius:12px;background:color-mix(in srgb,var(--tone) 10%,var(--card))}
+#workoutPresets strong,.gym-history li>span{display:block;font-weight:700;font-size:16px}
+#workoutPresets strong div{margin-top:5px;font-weight:400}
+#workoutPresets .preset-actions{margin-top:12px;align-items:center}
+#workoutPresets .preset-actions button,.gym-history li button{padding:10px 12px;font-size:14px}
+#workoutPresets .preset-actions button:last-child,.gym-history li button:last-child{color:var(--bad);background:transparent}
+.gym-history strong{display:block;margin:10px 0 6px}
+.movement h3{margin:0 0 10px;font-size:17px}
+.set-grid,.read-set,.gym-pair{display:grid;align-items:center;gap:6px;grid-template-columns:24px minmax(0,1.3fr) minmax(0,1fr) 36px;text-align:center;padding:5px 0;font-variant-numeric:tabular-nums}
+.set-head{font-size:13px;color:var(--muted)}
+.set-grid button{padding:8px 0;font-size:19px}
+.set-grid input{text-align:center;background:var(--card);padding:10px 2px}
+.movement>button{margin-top:6px;width:100%;background:var(--card)}
+.gym-pair{grid-template-columns:1fr 1fr;gap:10px;text-align:left;margin-top:10px}
+.gym-pair input{margin-top:5px}
+.read-set{grid-template-columns:1fr 1.3fr 1fr;padding:8px;font-size:14px;border-radius:6px}
+.read-set:nth-child(odd){background:var(--card)}

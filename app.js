@@ -276,13 +276,16 @@ function renderTrendPage() {
   const minutes = items.reduce((sum, x) => sum + (Number(x.minutes) || 0), 0);
   const kcal = items.reduce((sum, x) => sum + (Number(x.kcal) || 0), 0);
   const start = dateKey(monday); const endDate = new Date(monday); endDate.setDate(monday.getDate() + 6);
-  $('#exerciseWeek').replaceChildren(el('p', `${short(start)}–${short(dateKey(endDate))}`, 'muted'), el('div', `${items.length} 項運動`, 'week-metric'), el('div', `${minutes} 分鐘`, 'week-metric'), el('div', `約 ${kcal} kcal`, 'week-metric'), el('p', '消耗熱量是估算值；選取日期的詳細紀錄在下方。', 'muted'));
-  renderExerciseRecords();
+  $('#exerciseWeek').replaceChildren(el('p', `${short(start)}–${short(dateKey(endDate))}`, 'muted'), el('div', `${items.length} 項運動`, 'week-metric'), el('div', `${minutes} 分鐘`, 'week-metric'), el('div', `約 ${kcal} kcal`, 'week-metric'), el('p', '消耗熱量是估算值；下方可查看各組明細。', 'muted'));
+  renderExerciseRecords($('#exerciseRecords'));
+  renderExerciseRecords($('#trendRecords'));
+  $('#trendDate').textContent=$('#gymDate').textContent;
   renderWorkoutPresets();
 }
 
-function renderExerciseRecords() {
-  const box = $('#exerciseRecords');
+function renderExerciseRecords(box) {
+  $('#gymDate').textContent=short(current())+' 運動紀錄';
+
   box.replaceChildren();
   const items = state.days[current()]?.exercises ?? [];
   const list = el('ul');
@@ -291,7 +294,20 @@ function renderExerciseRecords() {
     row.append(el('span', `🏃 ${item.name}・${item.minutes} 分・約 ${item.kcal} kcal`));
     if(item.lifts) {
       row.firstChild.textContent='🏋️ '+item.name+(item.minutes?'・'+item.minutes+' 分':'')+(item.kcal?'・約 '+item.kcal+' kcal':'・未計熱量');
-      for(const x of item.lifts) row.firstChild.append(el('div',`${x.name}・${x.sets} 組 × ${x.reps} 次・${x.weight==null?'自體重':x.weight+' kg'}`,'muted'));
+      const detail=el('details');
+      detail.append(el('summary',item.lifts.length+' 個動作・查看各組'));
+      for(const x of item.lifts){
+        detail.append(el('strong',x.name));
+        if(!x.series) detail.append(el('p',x.sets+' 組 × '+x.reps+' 次・'+loadLabel(x)));
+        else x.series.forEach((r,i)=>{
+          const line=el('div',undefined,'read-set');
+          line.append(el('span','第 '+(i+1)+' 組'),el('b',loadLabel(r)),el('span',r.reps+' 次'));
+          detail.append(line);
+        });
+      }
+      const edit=el('button','編輯','ghost');
+      edit.onclick=()=>openTraining({name:item.name,items:item.lifts,strength:true},item);
+      row.append(detail,edit);
     }
     const del = el('button', '刪除', 'ghost'); del.type = 'button';
     del.onclick = () => {
@@ -319,7 +335,10 @@ function renderWorkoutPresets() {
   const create = el('button', '建立常態課表'); create.type = 'submit';
   form.append(el('label','課表名稱'), name, el('label','加入訓練動作'), move, addMove, moves, create);
   form.onsubmit = ev => { ev.preventDefault(); if(!name.value.trim())return toast('請填課表名稱'); if (move.value.trim()) addMove.click(); const items=[...moves.children].map(row=>({name:row.dataset.move,minutes:0,met:0,kcal:0})); if(!items.length)return toast('請先加入至少一個動作'); state.workoutPresets.push({strength:true,id:recordId(),name:name.value.trim(),items}); save(); renderHome(); toast('常態課表已建立'); };
-  box.append(form);
+  const createPanel=el('details');
+  createPanel.append(el('summary','＋ 建立課表'),form);
+  createPanel.open=!state.workoutPresets.length;
+  box.append(createPanel);
   const selectedExercises = (state.days[current()]?.exercises ?? []).filter(x=>!x.lifts);
   if (selectedExercises.length) {
     const form = el('form', undefined, 'routine-form');
@@ -344,15 +363,17 @@ function renderWorkoutPresets() {
       state.workoutPresets.push({ id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, name, items });
       save(); renderHome(); toast(`「${name}」已存成常態課表`);
     };
-    box.append(form);
+    const fromLog=el('details');
+    fromLog.append(el('summary','從當天運動建立課表'),form);
+    box.append(fromLog);
   }
   if (!state.workoutPresets.length) return;
   const list = el('ul');
   for (const preset of state.workoutPresets) {
     const li = el('li');
-    const info = el('span', `${preset.name}・${preset.items.map(x=>x.name).join('、')}`);
+    const info=el('strong',preset.name); info.append(el('div',preset.items.map(x=>x.name).join('、'),'muted'));
     const actions = el('span', undefined, 'preset-actions');
-    const add = el('button', '開始訓練／記錄', 'ghost');
+    const add = el('button', '開始訓練');
     add.type = 'button'; add.onclick = () => recordWorkoutPreset(preset);
     const remove = el('button', '刪除', 'ghost');
     remove.type = 'button';
@@ -385,22 +406,81 @@ function recordWorkoutPreset(preset) {
   save(); renderHome(); toast(`已記錄「${preset.name}」課表`);
 }
 
-function openTraining(preset) {
-  document.querySelector('nav [data-tab="trends"]').click();
+function loadLabel(r){ return r.weight==null?'自體重':r.weight+' kg'; }
+function openTraining(preset,original){
+  if(original && preset.items.some(x=>!x.series && x.sets>500))return toast('舊紀錄組數過多，無法展開編輯');
+  const host=$('#training');
+  if(host.firstChild && !confirm('放棄目前未儲存的訓練？'))return;
+  document.querySelector('[data-tab="gym"]').click();
   const key=current();
-  const form=el('form',undefined,'routine-session'); form.append(el('h3',`記錄「${preset.name}」`)); const values=[];
-  preset.items.forEach(item=>{ const field=el('fieldset'); field.append(el('legend',item.name)); const sets=el('input'); sets.type='number'; sets.required=true;sets.min='1'; sets.value=item.sets||3; sets.setAttribute('aria-label',item.name+'組數'); const reps=el('input'); reps.type='number'; reps.required=true;reps.min='1'; reps.value=item.reps||10; reps.setAttribute('aria-label',item.name+'每組次數'); const weight=el('input'); weight.type='number'; weight.min='0'; weight.step='any'; weight.value=item.weight??''; weight.placeholder='可留空'; weight.setAttribute('aria-label',item.name+'重量公斤'); field.append(el('label','組數'),sets,el('label','每組次數'),reps,el('label','重量 kg'),weight); form.append(field); values.push({item,sets,reps,weight}); });
-  const minutes=el('input'); minutes.type='number'; minutes.min='0'; minutes.placeholder='選填';
-  const kcal=el('input'); kcal.type='number'; kcal.min='0'; kcal.placeholder='選填，例如手錶數值';
+  const form=el('form',undefined,'card gym-session');
+  const header=el('div',undefined,'gym-head');
+  header.append(el('small',key+(original?' ｜ 編輯訓練':' ｜ 訓練中')),el('h2',preset.name));
+  form.append(header,el('p','重量留空代表自體重。新增一組會帶入上一組數字。','muted'));
+  const fields=[];
+  function input(label,value,decimal=false){
+    const n=el('input');n.type='number';n.inputMode=decimal?'decimal':'numeric';
+    n.min='0';n.step=decimal?'any':'1';n.value=value??'';n.setAttribute('aria-label',label);
+    return n;
+  }
+  preset.items.forEach((x,index)=>{
+    const block=el('div',undefined,'movement');
+    const rows=el('div'), head=el('div',undefined,'set-grid set-head');
+    head.append(el('span','組'),el('span','重量 kg'),el('span','次數'));
+    block.append(el('h3',(index+1)+'　'+x.name),head,rows);
+    const controls=[];
+    function renumber(){
+      controls.forEach(({num,w,r,del},i)=>{
+        num.textContent=i+1;
+        const label=x.name+' 第'+(i+1)+'組';
+        w.setAttribute('aria-label',label+'重量');r.setAttribute('aria-label',label+'次數');
+        del.setAttribute('aria-label','移除'+label);
+      });
+    }
+    function addRow(data={}){
+      const line=el('div',undefined,'set-grid'),num=el('b');
+      const w=input('',data.weight,true),r=input('',data.reps),del=el('button','−','ghost');
+      w.placeholder='自體重';r.min='1';r.required=true;r.placeholder='次';
+      del.type='button';
+      const entry={num,w,r,del};
+      del.onclick=()=>{controls.splice(controls.indexOf(entry),1);line.remove();renumber();};
+      controls.push(entry);line.append(num,w,r,del);rows.append(line);renumber();
+    }
+    if(x.series)x.series.forEach(addRow);
+    else if(original){
+
+      for(let n=0;n<x.sets;n++)addRow(x);
+    }else addRow();
+    const add=el('button','＋ 新增一組','ghost');add.type='button';
+    add.onclick=()=>{const last=controls.at(-1);addRow({weight:last?.w.value,reps:last?.r.value});};
+    block.append(add);form.append(block);fields.push({name:x.name,controls});
+  });
+  const minutes=input('分鐘',original?.minutes||''), kcal=input('消耗',original?.kcal||'');
   if(!preset.strength){
     minutes.value=preset.items.reduce((n,x)=>n+Number(x.minutes||0),0);
     kcal.value=preset.items.reduce((n,x)=>n+workoutItemKcal(x),0);
   }
-  form.append(el('label','總時間（分鐘）'),minutes,el('label','消耗（kcal，空白不計）'),kcal);
-  const saveSession=el('button','保存本次訓練'); saveSession.type='submit'; const cancel=el('button','取消','ghost'); cancel.type='button'; cancel.onclick=()=>form.remove(); form.append(saveSession,cancel);
-  form.onsubmit=ev=>{ev.preventDefault(); const items=values.map(({item,sets,reps,weight})=>({...item,sets:+sets.value,reps:+reps.value,weight:weight.value===''?null:+weight.value})); day(key).exercises.push({name:preset.name,lifts:items,minutes:+minutes.value,kcal:+kcal.value,createdAt:Date.now()});
-    save(); renderHome(); $('#exerciseRecords').scrollIntoView(); toast('本次訓練已保存');};
-  $('#workoutPresets').prepend(form); form.scrollIntoView();
+  const totals=el('div',undefined,'gym-pair');
+  for(const [title,n] of [['總時間（分）',minutes],['消耗（kcal）',kcal]]){
+    n.placeholder='選填';const label=el('label',title);label.append(n);totals.append(label);
+  }
+  const actions=el('div',undefined,'gym-pair');
+  const cancel=el('button','取消','ghost'),submit=el('button',original?'儲存修改':'儲存訓練');
+  cancel.type='button';cancel.onclick=()=>{if(confirm('放棄這次未儲存的變更？'))form.remove();};
+  actions.append(cancel,submit);form.append(totals,actions);
+  form.onsubmit=e=>{
+    e.preventDefault();
+    const lifts=fields.map(({name,controls})=>({name,series:controls.map(({w,r})=>({weight:w.value===''?null:+w.value,reps:+r.value}))})).filter(x=>x.series.length);
+    if(!lifts.length)return toast('至少要記錄一組');
+    const list=day(key).exercises;
+    const record={name:preset.name,lifts,minutes:+minutes.value,kcal:+kcal.value};
+    if(original){
+      if(!list.includes(original))return toast('原紀錄已移除，請取消編輯');
+      Object.assign(original,record);
+    }else list.push({...record,createdAt:Date.now()});
+    save();form.remove();pickDay(key);$('#exerciseRecords').scrollIntoView();toast('已儲存 '+key+' 的訓練');
+  };
+  host.replaceChildren(form);form.scrollIntoView();
 }
 
 $('#weightForm').onsubmit = (ev) => {
@@ -900,7 +980,7 @@ function renderDiaryPage() {
 
 document.querySelectorAll('nav button').forEach((b) => (b.onclick = () => {
   document.querySelectorAll('nav button').forEach((x) => x.classList.toggle('on', x === b));
-  for (const id of ['home', 'chat', 'diary', 'trends', 'me']) $(`#tab-${id}`).hidden = id !== b.dataset.tab;
+  for (const id of ['home', 'chat', 'diary', 'gym', 'trends', 'me']) $(`#tab-${id}`).hidden = id !== b.dataset.tab;
   $('#fab').hidden = b.dataset.tab !== 'home';
   $('main').scrollTop = 0;
   if (b.dataset.tab === 'me') renderUsage();
