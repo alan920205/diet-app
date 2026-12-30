@@ -1,5 +1,5 @@
 import { targets, totals, remaining, exerciseKcal, dateKey, SOURCES } from './calc.js?v=lift1230';
-import { PROVIDERS, askAI, readInBody, onUsage } from './ai.js?v=20261230ui1';
+import { PROVIDERS, trainingEstimate, askAI, readInBody, onUsage } from './ai.js?v=burn30b';
 import { renderDiary, savePhotos, dropPhotos, wipePhotos } from './diary.js';
 
 const $ = (s) => document.querySelector(s);
@@ -11,6 +11,7 @@ state.history ??= []; // 給 AI 接續上下文的最近幾則
 state.workoutPresets ??= [];
 state.favoriteFoods ??= [];
 const history = state.history;
+const estimating=new WeakSet();
 
 function save() {
   try { localStorage.setItem(STORE, JSON.stringify(state)); }
@@ -40,6 +41,7 @@ function el(tag, text, cls) {
 let toastTimer;
 function toast(text) {
   const t = $('#toast');
+  t.style.pointerEvents='none';
   t.textContent = text;
   t.hidden = false;
   clearTimeout(toastTimer);
@@ -212,7 +214,7 @@ function renderExerciseToday(d) {
     const total = items.reduce((sum, item) => sum + (Number(item.kcal) || 0), 0);
     box.append(el('p', `✅ 今天運動消耗約 ${Math.round(total)} kcal`));
     const list = el('ul', undefined, 'today-exercises');
-    for (const item of items) list.append(el('li', `${item.name}・${Number(item.minutes) || 0} 分鐘・約 ${Math.round(Number(item.kcal) || 0)} kcal`));
+    for (const item of items) list.append(el('li', item.aiBurn==='waiting'?item.name+'・待估算':`${item.name}・${Number(item.minutes) || 0} 分鐘・約 ${Math.round(Number(item.kcal) || 0)} kcal`));
     box.append(list);
   } else {
     box.append(el('p', '今天還沒有運動紀錄', 'muted'));
@@ -307,7 +309,16 @@ function renderExerciseRecords(box) {
       }
       const edit=el('button','編輯','ghost');
       edit.onclick=()=>openTraining({name:item.name,items:item.lifts,strength:true},item);
-      row.append(detail,edit);
+      edit.disabled=estimating.has(item);
+      row.append(detail);
+      if(estimating.has(item)) row.append(el('p','AI 估算中…','muted'));
+      else if(item.aiBurn==='done')row.append(el('p','AI 估算消耗'+(item.timeEstimated?'・時間也是估計值':''),'muted'));
+      else if(item.aiBurn==='waiting'){
+        const retry=el('button','重新估算','ghost');
+        retry.onclick=()=>estimateBurn(item,current());
+        row.append(el('p',item.burnNote||'尚未估算消耗','muted'),retry);
+      }
+      row.append(edit);
     }
     const del = el('button', '刪除', 'ghost'); del.type = 'button';
     del.onclick = () => {
@@ -407,6 +418,33 @@ function recordWorkoutPreset(preset) {
 }
 
 function loadLabel(r){ return r.weight==null?'自體重':r.weight+' kg'; }
+async function estimateBurn(item,date){
+  if(estimating.has(item))return;
+  const kg=Number(state.profile.weight),key=state.ai.keys.gemini;
+  if(!key||!(kg>0)){
+    item.burnNote='訓練已記錄，請到「我的」'+(!key?'設定 Gemini 金鑰':'填寫體重')+'後再估算';
+    renderHome();toast(item.burnNote);save();return;
+  }
+  estimating.add(item);renderHome();toast('訓練已記錄，正在估算消耗');save();
+  try{
+    const out=await trainingEstimate({key,model:PROVIDERS.gemini.models[0],lifts:item.lifts,minutes:item.minutes||null});
+    if(!state.days[date]?.exercises.includes(item))return;
+    const minutes=item.minutes||Math.round(out.minutes);
+    if(!(minutes>=1&&minutes<=600&&Number.isFinite(out.met)&&out.met>1&&out.met<=12))throw Error();
+    item.minutes=minutes;
+    item.kcal=exerciseKcal(out.met,minutes,kg);
+    item.aiBurn='done';item.burnNote='';
+    toast(item.name+'・估計消耗 '+item.kcal+' kcal');
+  }catch(e){
+    if(!state.days[date]?.exercises.includes(item))return;
+    item.burnNote='已保留訓練，'+(e.quota?'額度不足或請求太頻繁':'暫時無法估算消耗');
+    toast(item.burnNote);warnQuota(e);
+  }finally{
+    estimating.delete(item);
+    if(state.days[date]?.exercises.includes(item)){save();if(current()===date)renderHome();}
+  }
+}
+
 function openTraining(preset,original){
   if(original && preset.items.some(x=>!x.series && x.sets>500))return toast('舊紀錄組數過多，無法展開編輯');
   const host=$('#training');
@@ -455,17 +493,15 @@ function openTraining(preset,original){
     add.onclick=()=>{const last=controls.at(-1);addRow({weight:last?.w.value,reps:last?.r.value});};
     block.append(add);form.append(block);fields.push({name:x.name,controls});
   });
-  const minutes=input('分鐘',original?.minutes||''), kcal=input('消耗',original?.kcal||'');
-  if(!preset.strength){
-    minutes.value=preset.items.reduce((n,x)=>n+Number(x.minutes||0),0);
-    kcal.value=preset.items.reduce((n,x)=>n+workoutItemKcal(x),0);
-  }
-  const totals=el('div',undefined,'gym-pair');
-  for(const [title,n] of [['總時間（分）',minutes],['消耗（kcal）',kcal]]){
-    n.placeholder='選填';const label=el('label',title);label.append(n);totals.append(label);
-  }
+  const minutes=input('分鐘',original?.timeEstimated?'':original?.minutes||'');
+  minutes.max='600';minutes.min='1';minutes.placeholder='選填，留空由 AI 估算';
+  if(!preset.strength)minutes.value=preset.items.reduce((n,x)=>n+Number(x.minutes||0),0)||'';
+  const totals=el('label','訓練總時間（分鐘，含休息）');
+  totals.append(minutes);
+  const info=el('p','送出後將動作、各組重量、次數與時間交給 Gemini 估算強度。體重留在手機換算消耗，填實際時間會更準。','muted');
+  totals.append(info);
   const actions=el('div',undefined,'gym-pair');
-  const cancel=el('button','取消','ghost'),submit=el('button',original?'儲存修改':'儲存訓練');
+  const cancel=el('button','取消','ghost'),submit=el('button',original?'儲存並重估':'儲存並估熱量');
   cancel.type='button';cancel.onclick=()=>{if(confirm('放棄這次未儲存的變更？'))form.remove();};
   actions.append(cancel,submit);form.append(totals,actions);
   form.onsubmit=e=>{
@@ -473,12 +509,14 @@ function openTraining(preset,original){
     const lifts=fields.map(({name,controls})=>({name,series:controls.map(({w,r})=>({weight:w.value===''?null:+w.value,reps:+r.value}))})).filter(x=>x.series.length);
     if(!lifts.length)return toast('至少要記錄一組');
     const list=day(key).exercises;
-    const record={name:preset.name,lifts,minutes:+minutes.value,kcal:+kcal.value};
-    if(original){
-      if(!list.includes(original))return toast('原紀錄已移除，請取消編輯');
-      Object.assign(original,record);
-    }else list.push({...record,createdAt:Date.now()});
-    save();form.remove();pickDay(key);$('#exerciseRecords').scrollIntoView();toast('已儲存 '+key+' 的訓練');
+    const record={name:preset.name,lifts,minutes:+minutes.value,kcal:0,aiBurn:'waiting',timeEstimated:!minutes.value,burnNote:''};
+    if(original && !list.includes(original))return toast('原紀錄已移除，請取消編輯');
+    const entry=original||{createdAt:Date.now()};
+    Object.assign(entry,record);
+    if(!original)list.push(entry);
+    form.remove();pickDay(key);
+    estimateBurn(entry,key);
+    $('#exerciseRecords').scrollIntoView();
   };
   host.replaceChildren(form);form.scrollIntoView();
 }
