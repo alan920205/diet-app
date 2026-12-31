@@ -107,12 +107,14 @@ function bar(value, goal, cls = '') {
   b.append(fill);
   return b;
 }
-function stat(value, label, cls) {
-  const s = el('div', undefined, cls);
-  s.append(el('b', value), el('small', label));
-  return s;
+// 連續有記飲食的天數；今天還沒記就從昨天算起
+function streak() {
+  const d = new Date();
+  if (!state.days[dateKey(d)]?.foods.length) d.setDate(d.getDate() - 1);
+  let n = 0;
+  while (state.days[dateKey(d)]?.foods.length) { n++; d.setDate(d.getDate() - 1); }
+  return n;
 }
-
 function renderHome() {
   const key = current();
   $('#today').textContent = key;
@@ -126,20 +128,28 @@ function renderHome() {
   const d = state.days[key];
   const sum = totals(d);
   const r = t && remaining(t, d);
-  const top = el('div', undefined, 'stats');
-  top.append(stat(Math.round(sum.kcal), '已攝取'),
-    stat(r ? Math.abs(r.kcal) : '?', r && r.kcal < 0 ? '超過' : '剩餘', r && r.kcal < 0 ? 'main over' : 'main'),
-    stat(sum.burned, '消耗'));
-  box.append(top, bar(sum.kcal, t ? t.kcal + sum.burned : 0, r && r.kcal < 0 ? 'bad' : ''));
+  const over = !!r && r.kcal < 0;
+  const hero = el('div', undefined, 'hero');
+  const ring = el('div', undefined, over ? 'ring over-ring' : 'ring');
+  const budget = t ? t.kcal + sum.burned : 0;
+  ring.style.setProperty('--pct', `${budget > 0 ? Math.min(100, (sum.kcal / budget) * 100) : 0}%`);
+  const inner = el('div');
+  inner.append(el('small', over ? '超過' : '還能吃'), el('b', r ? Math.abs(r.kcal) : '?'), el('small', 'kcal'));
+  ring.append(inner);
   const macros = el('div', undefined, 'macros');
   for (const [k, name, icon] of [['protein', '蛋白質', '🥩'], ['carb', '碳水', '🍚'], ['fat', '脂肪', '🥑']]) {
     const goal = t ? t[k] + (k === 'carb' ? Math.round(sum.burned / 4) : 0) : 0;
     const m = el('div', undefined, k);
-    m.append(el('span', icon, 'icon'), el('div', name), el('b', `${Math.round(sum[k])} / ${t ? goal : '?'} g`), bar(sum[k], goal),
-      el('small', !r ? '' : r[k] >= 0 ? `還缺 ${r[k]} g` : `多了 ${-r[k]} g`, r && r[k] < 0 ? 'over' : 'muted'));
+    const line = el('p');
+    line.append(el('span', `${icon} ${name}`), el('span', `${Math.round(sum[k])}/${t ? goal : '?'}g`, r && r[k] < 0 ? 'over' : ''));
+    m.append(line, bar(sum[k], goal));
     macros.append(m);
   }
-  box.append(macros);
+  hero.append(ring, macros);
+  const foot = el('div', undefined, 'hero-foot');
+  const fact = (label, value) => { const s = el('span', `${label} `); s.append(el('b', value)); return s; };
+  foot.append(fact('吃了', Math.round(sum.kcal)), fact('運動', `+${Math.round(sum.burned)}`), fact('🔥 連續記錄', `${streak()} 天`));
+  box.append(hero, foot);
   if (!t) box.append(el('p', '先到「我的」上傳 InBody，或填身高、體重、年齡、性別，就會算出每天該吃多少。', 'muted'));
   renderEntries(d);
   renderWater(d);
@@ -150,8 +160,8 @@ function renderHome() {
 
 function renderFavoriteFoods() {
   const box = $('#favoriteFoods');
-  box.replaceChildren(el('summary', '常用食物'));
-  if (!state.favoriteFoods.length) return box.append(el('p', '目前沒有常用食物；在餐點旁按「常吃＋」即可加入。', 'muted'));
+  box.replaceChildren(el('summary', `常用食物（${state.favoriteFoods.length}）`));
+  if (!state.favoriteFoods.length) return box.append(el('p', '目前沒有常用食物；點一下餐點，再按「常吃＋」即可加入。', 'muted'));
   const actions = el('div', undefined, 'favorite-list');
   for (const food of state.favoriteFoods) {
     const row = el('div', undefined, 'favorite-item');
@@ -180,63 +190,52 @@ function saveFavoriteFood(food) {
 function renderWater(d) {
   const box = $('#water');
   const amount = Number(d?.waterMl) || 0;
-  box.replaceChildren(el('summary', '喝水紀錄'), el('p', `${amount.toLocaleString()} ml`, 'water-total'));
-  const actions = el('div', undefined, 'row water-actions');
-  const label = el('label', '每次調整量（ml）', 'water-step');
-  const input = document.createElement('input');
-  input.type = 'number'; input.inputMode = 'numeric'; input.min = '1'; input.max = '10000'; input.step = '1';
-  input.value = String(Math.max(1, Math.min(10000, Math.round(Number(state.waterStepMl) || 250))));
-  label.append(input);
-  input.onchange = () => {
-    const value = Math.max(1, Math.min(10000, Math.round(Number(input.value) || 250)));
-    state.waterStepMl = value; input.value = String(value); save();
-  };
-  actions.append(label);
-  for (const [text, direction] of [['＋ 加水', 1], ['－ 扣除', -1]]) {
+  box.replaceChildren(el('summary', '💧 喝水'), el('p', `${amount.toLocaleString()} ml`, 'mini-total'));
+  const actions = el('div', undefined, 'water-actions');
+  const input = el('input');
+  const clamp = (v) => Math.max(1, Math.min(10000, Math.round(Number(v) || Number(state.waterStepMl) || 250)));
+  input.type = 'number'; input.inputMode = 'numeric'; input.min = '1'; input.max = '10000';
+  input.setAttribute('aria-label', '每次調整量（ml）');
+  input.value = clamp(state.waterStepMl);
+  input.onchange = () => { state.waterStepMl = clamp(input.value); input.value = state.waterStepMl; save(); };
+  const button = (text, label, direction) => {
     const b = el('button', text, 'ghost');
     b.type = 'button';
+    b.setAttribute('aria-label', label);
     b.onclick = () => {
       const target = day();
-      const step = Math.max(1, Math.min(10000, Math.round(Number(input.value) || Number(state.waterStepMl) || 250)));
-      state.waterStepMl = step;
-      target.waterMl = Math.max(0, (Number(target.waterMl) || 0) + direction * step);
+      state.waterStepMl = clamp(input.value);
+      target.waterMl = Math.max(0, (Number(target.waterMl) || 0) + direction * state.waterStepMl);
       save(); renderHome();
     };
-    actions.append(b);
-  }
-  box.append(actions, el('p', '調整量可自行輸入；只記錄飲水量，不設定通用每日目標。', 'muted'));
+    return b;
+  };
+  actions.append(button('－', '扣除', -1), input, button('＋', '加水', 1));
+  box.append(actions, el('p', '中間是每次的 ml', 'muted'));
 }
-
 function renderExerciseToday(d) {
   const box = $('#exerciseToday');
   const items = d?.exercises ?? [];
-  box.replaceChildren(el('summary', `${dayName(current())}運動`));
+  const total = items.reduce((sum, item) => sum + (Number(item.kcal) || 0), 0);
+  box.replaceChildren(el('summary', `🏋️ ${dayName(current())}運動`), el('p', items.length ? `${Math.round(total)} kcal` : '還沒運動', 'mini-total'));
   if (items.length) {
-    const total = items.reduce((sum, item) => sum + (Number(item.kcal) || 0), 0);
-    box.append(el('p', `✅ 今天運動消耗約 ${Math.round(total)} kcal`));
     const list = el('ul', undefined, 'today-exercises');
-    for (const item of items) list.append(el('li', item.aiBurn==='waiting'?item.name+'・待估算':`${item.name}・${Number(item.minutes) || 0} 分鐘・約 ${Math.round(Number(item.kcal) || 0)} kcal`));
+    for (const item of items) list.append(el('li', item.aiBurn === 'waiting' ? `${item.name}・待估算` : `${item.name}・${Number(item.minutes) || 0} 分・${Math.round(Number(item.kcal) || 0)} kcal`));
     box.append(list);
-  } else {
-    box.append(el('p', '今天還沒有運動紀錄', 'muted'));
   }
-  if (state.workoutPresets.length) {
-    box.append(el('p', '常態課表', 'muted'));
-    const actions = el('div', undefined, 'row');
-    for (const preset of state.workoutPresets) {
-      const add = el('button', `${preset.strength?'開始':'＋'} ${preset.name}`, 'ghost');
-      add.type = 'button';
-      add.onclick = () => recordWorkoutPreset(preset);
-      actions.append(add);
-    }
-    box.append(actions);
+  const actions = el('div', undefined, 'mini-actions');
+  for (const preset of state.workoutPresets) {
+    const add = el('button', `${preset.strength ? '開始' : '＋'} ${preset.name}`, 'ghost');
+    add.type = 'button';
+    add.onclick = () => recordWorkoutPreset(preset);
+    actions.append(add);
   }
-  const go = el('button', '跟 AI 說我做了什麼運動', 'ghost');
+  const go = el('button', '跟 AI 說', 'ghost');
   go.type = 'button';
   go.onclick = () => document.querySelector('nav [data-tab="chat"]').click();
-  box.append(go);
+  actions.append(go);
+  box.append(actions);
 }
-
 function renderTrendPage() {
   renderTrend(goals());
   const weight = state.weighIns[current()];
@@ -550,52 +549,70 @@ function mealSelect(value) {
   return [l, s];
 }
 
+let openMeal = null;  // 哪一餐的「＋」打開了
+let openFood = null;  // 哪一筆食物展開了按鈕
+const MEAL_ICONS = { 早餐: '🍳', 午餐: '🍱', 晚餐: '🍲', 點心: '🍎', 其他: '🍽️' };
+function action(text, onclick, cls = 'ghost') {
+  const b = el('button', text, cls);
+  b.type = 'button';
+  b.onclick = onclick;
+  return b;
+}
+function mealAdder(meal) {
+  const panel = el('div', undefined, 'meal-add');
+  const goChat = () => { openMeal = null; renderEntries(state.days[current()]); document.querySelector('nav [data-tab="chat"]').click(); };
+  panel.append(
+    action('📷 拍照／問 AI', () => { goChat(); if (!$('#msg').value.trim()) $('#msg').value = `${meal}吃了`; }),
+    action('✏️ 手動記', () => { goChat(); $('#manualBox').open = true; $('#manual [name=meal]').value = meal; $('#manualBox').scrollIntoView(); }),
+  );
+  for (const food of state.favoriteFoods) {
+    panel.append(action(`＋ ${food.name}・${Math.round(Number(food.kcal) || 0)} kcal・蛋白質 ${Math.round(Number(food.protein) || 0)} g`, () => { openMeal = null; addFavoriteFood({ ...food, meal }); }));
+  }
+  return panel;
+}
 function renderEntries(d) {
   const list = $('#entries');
   list.replaceChildren();
-  const row = (kind, item, text) => {
-    const li = el('li');
-    const content = el('span', text);
-    const actions = el('span', undefined, 'entry-actions');
-    if (kind === 'foods') {
-      ensureFoodId(item);
-      const edit = el('button', '編輯', 'ghost');
-      edit.type = 'button';
-      edit.onclick = () => editFood(item);
-      const isFav = state.favoriteFoods.some(x => x.sourceId === item.id);
-      const favorite = el('button', isFav ? '已常吃' : '常吃＋', 'ghost');
-      favorite.type = 'button';
-      favorite.onclick = () => {
-        if (isFav) { state.favoriteFoods = state.favoriteFoods.filter(x => x.sourceId !== item.id); save(); renderHome(); toast('已從常吃清單移除'); }
-        else saveFavoriteFood(item);
-      };
-      actions.append(edit, favorite);
-    }
-    const del = el('button', '刪除', 'ghost');
-    del.type = 'button';
-    del.onclick = () => {
-      if (!confirm(`刪除「${item.name}」？`)) return;
-      removeRecord(current(), kind, item);
-    };
-    actions.append(del);
-    li.append(content, actions);
-    list.append(li);
-  };
-  const group = (title, note) => {
-    const li = el('li', undefined, 'group');
-    li.append(el('b', title), el('span', note, 'muted'));
-    list.append(li);
-  };
   const foods = d?.foods ?? [];
   for (const meal of [...MEALS, '其他']) {
     const items = foods.filter((f) => (MEALS.includes(f.meal) ? f.meal : '其他') === meal);
     if (!items.length && meal === '其他') continue;
     const sum = totals({ foods: items });
-    group(meal, items.length ? `${Math.round(sum.kcal)} kcal・蛋 ${Math.round(sum.protein)}／碳 ${Math.round(sum.carb)}／脂 ${Math.round(sum.fat)}` : '還沒記');
-    for (const f of items) row('foods', f, `${f.name}・${Math.round(f.kcal)} kcal`);
+    const li = el('li', undefined, 'meal');
+    const head = el('div', undefined, 'meal-head');
+    const title = el('div', undefined, 'meal-title');
+    title.append(el('b', meal), el('small', items.length ? `蛋 ${Math.round(sum.protein)}・碳 ${Math.round(sum.carb)}・脂 ${Math.round(sum.fat)} g` : '還沒記'));
+    head.append(el('span', MEAL_ICONS[meal], 'meal-icon'), title, el('b', items.length ? Math.round(sum.kcal) : ''));
+    if (meal !== '其他') {
+      const plus = action('＋', () => { openMeal = openMeal === meal ? null : meal; renderEntries(state.days[current()]); }, 'plus');
+      plus.setAttribute('aria-label', `新增${meal}`);
+      plus.setAttribute('aria-expanded', openMeal === meal);
+      head.append(plus);
+    }
+    li.append(head);
+    if (openMeal === meal) li.append(mealAdder(meal));
+    for (const f of items) {
+      ensureFoodId(f);
+      const row = action('', () => { openFood = openFood === f.id ? null : f.id; renderEntries(state.days[current()]); }, 'food-row');
+      row.setAttribute('aria-expanded', openFood === f.id);
+      row.append(el('span', f.name), el('span', `${Math.round(f.kcal)} kcal ›`));
+      li.append(row);
+      if (openFood !== f.id) continue;
+      const isFav = state.favoriteFoods.some((x) => x.sourceId === f.id);
+      const buttons = el('div', undefined, 'food-actions');
+      buttons.append(
+        action('編輯', () => editFood(f)),
+        action(isFav ? '取消常吃' : '常吃＋', () => {
+          if (isFav) { state.favoriteFoods = state.favoriteFoods.filter((x) => x.sourceId !== f.id); save(); renderHome(); toast('已從常吃清單移除'); }
+          else saveFavoriteFood(f);
+        }),
+        action('刪除', () => { if (confirm(`刪除「${f.name}」？`)) removeRecord(current(), 'foods', f); }, 'danger'),
+      );
+      li.append(buttons);
+    }
+    list.append(li);
   }
 }
-
 function editFood(food) {
   const wrap = el('div', undefined, 'card edit-food');
   wrap.append(el('h3', `編輯：${food.name}`));
@@ -1079,10 +1096,9 @@ function renderDiaryPage() {
   renderDiary(box, state.days);
 }
 
-document.querySelectorAll('nav button').forEach((b) => (b.onclick = () => {
-  document.querySelectorAll('nav button').forEach((x) => x.classList.toggle('on', x === b));
+document.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => {
+  document.querySelectorAll('[data-tab]').forEach((x) => x.classList.toggle('on', x === b));
   for (const id of ['home', 'chat', 'diary', 'gym', 'trends', 'me']) $(`#tab-${id}`).hidden = id !== b.dataset.tab;
-  $('#fab').hidden = b.dataset.tab !== 'home';
   $('main').scrollTop = 0;
   if (b.dataset.tab === 'me') renderUsage();
   if (b.dataset.tab === 'chat') toBottom();
@@ -1108,7 +1124,6 @@ $('#clearChat').onclick = () => {
   $('#log').replaceChildren();
   $('#pending').replaceChildren();
 };
-$('#fab').onclick = () => document.querySelector('nav [data-tab="chat"]').click();
 
 for (const [label, url] of SOURCES) {
   const a = el('a', label);
