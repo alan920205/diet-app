@@ -193,3 +193,11 @@ main{padding-bottom:34px}
 .today-exercises li span:last-child{flex:none}
 .mini-actions button{padding:7px 14px;font-size:14px}
 header{border-bottom:1px solid var(--line);padding-bottom:8px}
+/* long names must wrap instead of widening the page */
+li.meal .meal-add button{flex:0 1 auto;min-width:0;max-width:100%;overflow-wrap:anywhere}
+main{overflow-x:hidden}
+.favorite-item{min-width:0;max-width:100%}
+.favorite-item button:first-child{min-width:0;overflow-wrap:anywhere}
+.favorite-item button:last-child{flex:none;white-space:nowrap}
+#favoriteFoods>*{min-width:0;max-width:100%}
+.favorite-list{grid-template-columns:minmax(0,1fr)}
