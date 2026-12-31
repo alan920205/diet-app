@@ -241,6 +241,52 @@ function renderExerciseToday(d) {
   }
   $('#exerciseToday').replaceChildren(el('summary', `🏋️ ${dayName(current())}運動`), el('p', `${Math.round(total)} kcal`, 'mini-total'), items.length ? list : el('p', '還沒運動', 'muted'));
 }
+let exerciseMonth = null;      // 趨勢頁目前看哪個月（YYYY-MM）
+let exerciseMonthFor = null;   // 上方日期一換，就跳回那天的月份
+function renderExerciseMonth() {
+  if (exerciseMonthFor !== current()) { exerciseMonthFor = current(); exerciseMonth = current().slice(0, 7); }
+  const dates = Object.keys(state.days).filter((k) => state.days[k]?.exercises?.length).sort().reverse();
+  const months = [...new Set([...dates.map((k) => k.slice(0, 7)), current().slice(0, 7), exerciseMonth])].sort();
+  const year = current().slice(0, 4);
+  const tabs = el('div', undefined, 'month-tabs');
+  for (const month of months) {
+    const [y, m] = month.split('-');
+    const tab = el('button', `${y === year ? '' : `${y}年`}${Number(m)}月`, month === exerciseMonth ? 'on' : 'ghost');
+    tab.type = 'button';
+    tab.setAttribute('aria-pressed', month === exerciseMonth);
+    tab.onclick = () => { exerciseMonth = month; renderExerciseMonth(); };
+    tabs.append(tab);
+  }
+  const weeks = new Map(); // 週一日期 → 這個月裡有運動的日子（新的在前）
+  for (const key of dates.filter((k) => k.startsWith(exerciseMonth))) {
+    const monday = toDate(key); monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+    const start = dateKey(monday);
+    if (!weeks.has(start)) weeks.set(start, []);
+    weeks.get(start).unshift(key);
+  }
+  const box = $('#exerciseWeek');
+  box.replaceChildren(tabs);
+  let first = true;
+  for (const [start, keys] of weeks) {
+    const end = toDate(start); end.setDate(end.getDate() + 6);
+    const block = el('details', undefined, 'week-block');
+    block.open = first; first = false;
+    block.append(el('summary', `${short(start)}–${short(dateKey(end))}`));
+    for (const key of keys) {
+      const list = el('ul');
+      for (const x of state.days[key].exercises) {
+        const li = el('li');
+        li.append(el('b', x.name), el('span', x.aiBurn === 'waiting' ? '待估算' : `${Number(x.minutes) || 0} 分・約 ${Math.round(Number(x.kcal) || 0)} kcal`, 'muted'));
+        const moves = (x.lifts ?? []).map((m) => `${m.name} ${Array.isArray(m.series) ? m.series.length : Number(m.sets) || 0} 組`).join('、');
+        if (moves) li.append(el('span', moves, 'muted'));
+        list.append(li);
+      }
+      block.append(el('h3', `${short(key)}（${'日一二三四五六'[toDate(key).getDay()]}）`), list);
+    }
+    box.append(block);
+  }
+  box.append(el('p', weeks.size ? '消耗熱量是估算值。' : '這個月還沒有運動紀錄。', 'muted'));
+}
 function renderTrendPage() {
   renderTrend(goals());
   const weight = state.weighIns[current()];
@@ -276,26 +322,7 @@ function renderTrendPage() {
     });
     trend.append(svg, el('p', `近 14 天：${recorded[0].value.toFixed(1)} → ${lastWeight.toFixed(1)} kg（${(lastWeight - recorded[0].value >= 0 ? '+' : '')}${(lastWeight - recorded[0].value).toFixed(1)} kg）`, 'muted'));
   }
-  const selected = toDate(current());
-  const monday = new Date(selected); monday.setDate(selected.getDate() - ((selected.getDay() + 6) % 7));
-  const week = [...Array(7)].map((_, i) => { const d = new Date(monday); d.setDate(monday.getDate() + i); return state.days[dateKey(d)]; });
-  const start = dateKey(monday); const endDate = new Date(monday); endDate.setDate(monday.getDate() + 6);
-  const days = el('div', undefined, 'week-list');
-  week.forEach((d, n) => {
-    if (!d?.exercises?.length) return;
-    const date = new Date(monday); date.setDate(monday.getDate() + n);
-    const list = el('ul');
-    for (const x of d.exercises) {
-      const li = el('li');
-      li.append(el('b', x.name), el('span', x.aiBurn === 'waiting' ? '待估算' : `${Number(x.minutes) || 0} 分・約 ${Math.round(Number(x.kcal) || 0)} kcal`, 'muted'));
-      const moves = (x.lifts ?? []).map((m) => `${m.name} ${Array.isArray(m.series) ? m.series.length : Number(m.sets) || 0} 組`).join('、');
-      if (moves) li.append(el('span', moves, 'muted'));
-      list.append(li);
-    }
-    days.append(el('h3', `${short(dateKey(date))}（${'一二三四五六日'[n]}）`), list);
-  });
-  if (!days.children.length) days.append(el('p', '這週還沒有運動紀錄。', 'muted'));
-  $('#exerciseWeek').replaceChildren(el('p', `${short(start)}–${short(dateKey(endDate))}`, 'muted'), days, el('p', '消耗熱量是估算值。', 'muted'));
+  renderExerciseMonth();
   renderExerciseRecords($('#exerciseRecords'));
   renderWorkoutPresets();
 }

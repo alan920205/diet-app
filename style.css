@@ -207,3 +207,13 @@ main{overflow-x:hidden}
 .week-list li{display:block;padding:6px 0;overflow-wrap:anywhere}
 .week-list li b,.week-list li span{display:block}
 .week-list li span{font-size:13px}
+/* month tabs and weekly blocks */
+.month-tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px}
+.month-tabs button{flex:none;padding:6px 14px;font-size:14px;border-radius:16px}
+.week-block{border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin-top:8px}
+.week-block>summary{font-weight:700;cursor:pointer}
+.week-block h3{margin:10px 0 2px;font-size:14px;color:var(--accent)}
+.week-block ul{list-style:none;margin:0;padding:0}
+.week-block li{display:block;padding:6px 0;border:0;overflow-wrap:anywhere}
+.week-block li b,.week-block li span{display:block}
+.week-block li span{font-size:13px}
