@@ -222,3 +222,33 @@ main{overflow-x:hidden}
 /* theme picker */
 .theme-buttons{display:flex;gap:8px}
 .theme-buttons button{flex:1;padding:10px 4px;font-size:14px}
+
+/* accent colours */
+:root[data-accent=green]{--al:#1f7a4d;--ad:#4cc287}
+:root[data-accent=blue]{--al:#1d63c4;--ad:#5a9bf0}
+:root[data-accent=purple]{--al:#6d45c4;--ad:#a688ee}
+:root[data-accent=pink]{--al:#c22f6c;--ad:#ee739f}
+:root[data-accent=orange]{--al:#b4540a;--ad:#ee9142}
+:root[data-accent]{--accent:var(--al)}
+:root[data-accent][data-theme=dark]{--accent:var(--ad)}
+@media (prefers-color-scheme:dark){:root[data-accent]:not([data-theme]){--accent:var(--ad)}}
+.accent-title{margin-top:14px}
+.theme-buttons button.swatch{display:flex;flex-direction:column;align-items:center;gap:4px;background:none;color:var(--ink);border:2px solid var(--line);padding:8px 2px}
+.theme-buttons button.swatch.on{border-color:var(--accent);font-weight:700}
+.swatch i{width:24px;height:24px;border-radius:50%}
+
+/* 自訂按鈕圖片 */
+nav button span img{display:block;width:34px;height:30px;object-fit:contain}
+nav button.cam.custom span{background:var(--card);padding:0}
+nav button.cam.custom span img{width:52px;height:52px}
+.icon-row{display:flex;align-items:center;gap:8px;margin-top:8px}
+.icon-row i{display:grid;place-items:center;width:44px;height:44px;flex:none;font-style:normal;font-size:24px}
+.icon-row i img{width:44px;height:44px;object-fit:contain}
+.icon-row span{flex:1;font-size:14px}
+.icon-row .btn,.icon-row button{display:inline-block;padding:6px 10px;font-size:13px;flex:none}
+.icon-row label.ghost{color:var(--accent)}img.pic{width:28px;height:28px;object-fit:contain;vertical-align:middle}
+header img.pic{width:34px;height:34px}
+#gear img.pic{width:34px;height:34px;display:block}
+.macros p span img.pic{width:22px;height:22px}
+.meal-icon img.pic{width:36px;height:36px}
+.hero-foot img.pic{width:22px;height:22px}

@@ -28,6 +28,139 @@ function applyTheme() {
   }));
 }
 applyTheme();
+
+// 下方按鈕圖片：使用者自己選的圖，只存在本機
+const NAV_SLOTS = [['home', '今日'], ['gym', '健身'], ['diary', '日記'], ['trends', '趨勢'], ['chat', '相機']];
+const ICON_SLOTS = [...NAV_SLOTS, ['title', '左上角標題'], ['gear', '設定'], ['protein', '蛋白質'], ['carb', '碳水'], ['fat', '脂肪'], ['water', '喝水'], ['exercise', '今日運動'], ['streak', '連續記錄'], ['meal-早餐', '早餐'], ['meal-午餐', '午餐'], ['meal-晚餐', '晚餐'], ['meal-點心', '點心']];
+
+// 有自訂圖片就用圖片，沒有就用原本的表情符號
+function iconNode(key, emoji) {
+  const src = state.icons?.[key];
+  if (!src) return document.createTextNode(emoji);
+  const img = document.createElement('img');
+  img.src = src;
+  img.alt = '';
+  img.className = 'pic';
+  return img;
+}
+
+// 縮小、去掉和邊緣相連的白底、裁掉空白
+async function toIcon(file) {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, 320 / Math.max(bitmap.width, bitmap.height));
+  const w = Math.round(bitmap.width * scale);
+  const h = Math.round(bitmap.height * scale);
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(bitmap, 0, 0, w, h);
+  const image = ctx.getImageData(0, 0, w, h);
+  const px = image.data;
+  const seen = new Uint8Array(w * h);
+  const stack = [];
+  const visit = (x, y) => {
+    const i = y * w + x;
+    if (x < 0 || y < 0 || x >= w || y >= h || seen[i]) return;
+    seen[i] = 1;
+    if (px[i * 4 + 3] < 10 || Math.min(px[i * 4], px[i * 4 + 1], px[i * 4 + 2]) >= 248) {
+      px[i * 4 + 3] = 0;
+      stack.push(i);
+    }
+  };
+  for (let x = 0; x < w; x++) { visit(x, 0); visit(x, h - 1); }
+  for (let y = 0; y < h; y++) { visit(0, y); visit(w - 1, y); }
+  while (stack.length) {
+    const i = stack.pop();
+    const x = i % w;
+    const y = (i - x) / w;
+    visit(x + 1, y); visit(x - 1, y); visit(x, y + 1); visit(x, y - 1);
+  }
+  ctx.putImageData(image, 0, 0);
+  let left = w, top = h, right = -1, bottom = -1;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (px[(y * w + x) * 4 + 3] > 10) {
+      left = Math.min(left, x); right = Math.max(right, x);
+      top = Math.min(top, y); bottom = Math.max(bottom, y);
+    }
+  }
+  if (right < 0) throw new Error('empty');
+  const size = Math.max(right - left, bottom - top) + 1;
+  const out = document.createElement('canvas');
+  out.width = out.height = 160;
+  const fit = 160 / size;
+  const dw = (right - left + 1) * fit;
+  const dh = (bottom - top + 1) * fit;
+  out.getContext('2d').drawImage(canvas, left, top, right - left + 1, bottom - top + 1, (160 - dw) / 2, (160 - dh) / 2, dw, dh);
+  return out.toDataURL('image/png');
+}
+
+function applyIcons() {
+  for (const [tab] of NAV_SLOTS) {
+    const nav = document.querySelector(`nav [data-tab="${tab}"]`);
+    const span = nav.querySelector('span');
+    span.dataset.emoji ||= span.textContent;
+    nav.classList.toggle('custom', !!state.icons?.[tab]);
+    span.replaceChildren(iconNode(tab, span.dataset.emoji));
+  }
+  const h1 = document.querySelector('header h1');
+  h1.replaceChildren(iconNode('title', '🍔'), ' 飲控小幫手');
+  document.querySelector('#gear').replaceChildren(iconNode('gear', '⚙️'));
+  const defaults = { home: '🏠', gym: '🏋️', diary: '📖', trends: '📈', chat: '📷', title: '🍔', gear: '⚙️', protein: '🥩', carb: '🍚', fat: '🥑', water: '💧', exercise: '🏋️', streak: '🔥' };
+  const rows = ICON_SLOTS.map(([key, name]) => {
+    const row = document.createElement('div');
+    row.className = 'icon-row';
+    const preview = document.createElement('i');
+    preview.append(iconNode(key, defaults[key] ?? MEAL_ICONS[name]));
+    const label = document.createElement('label');
+    label.className = 'btn ghost';
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/*';
+    input.hidden = true;
+    input.dataset.icon = key;
+    input.onchange = async () => {
+      const file = input.files[0];
+      if (!file) return;
+      try {
+        state.icons = { ...state.icons, [key]: await toIcon(file) };
+        save(); applyIcons(); renderHome(); toast(`${name}圖片換好了`);
+      } catch { toast('這張圖片讀不出來，換一張試試'); }
+    };
+    label.append('換圖片', input);
+    const reset = document.createElement('button');
+    reset.type = 'button';
+    reset.className = 'ghost';
+    reset.textContent = '還原';
+    reset.onclick = () => { delete state.icons?.[key]; save(); applyIcons(); renderHome(); };
+    const title = document.createElement('span');
+    title.textContent = name;
+    row.append(preview, title, label, reset);
+    return row;
+  });
+  document.querySelector('#iconPicker').replaceChildren(...rows);
+}
+// 主題顏色：[代號, 名稱, 淺色用, 深色用]
+const ACCENTS = [['green', '綠', '#1f7a4d', '#4cc287'], ['blue', '藍', '#1d63c4', '#5a9bf0'], ['purple', '紫', '#6d45c4', '#a688ee'], ['pink', '粉', '#c22f6c', '#ee739f'], ['orange', '橘', '#b4540a', '#ee9142']];
+function applyAccent() {
+  const picked = ACCENTS.find(([id]) => id === state.accent) ?? ACCENTS[0];
+  const [id, , light] = picked;
+  document.documentElement.dataset.accent = id;
+  document.querySelector('meta[name="theme-color"]').content = light;
+  document.querySelector('#accentPicker').replaceChildren(...ACCENTS.map(([value, name, color]) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = value === id ? 'swatch on' : 'swatch';
+    b.setAttribute('aria-pressed', value === id);
+    const dot = document.createElement('i');
+    dot.style.background = color;
+    b.append(dot, name);
+    b.onclick = () => { state.accent = value; save(); applyAccent(); };
+    return b;
+  }));
+}
+applyAccent();
+
 const estimating=new WeakSet();
 
 function save() {
@@ -154,17 +287,20 @@ function renderHome() {
   ring.append(inner);
   const macros = el('div', undefined, 'macros');
   for (const [k, name, icon] of [['protein', '蛋白質', '🥩'], ['carb', '碳水', '🍚'], ['fat', '脂肪', '🥑']]) {
+    const label = el('span');
+    label.append(iconNode(k, icon), ` ${name}`);
     const goal = t ? t[k] + (k === 'carb' ? Math.round(sum.burned / 4) : 0) : 0;
     const m = el('div', undefined, k);
     const line = el('p');
-    line.append(el('span', `${icon} ${name}`), el('span', `${Math.round(sum[k])}/${t ? goal : '?'}g`, r && r[k] < 0 ? 'over' : ''));
+    line.append(label, el('span', `${Math.round(sum[k])}/${t ? goal : '?'}g`, r && r[k] < 0 ? 'over' : ''));
     m.append(line, bar(sum[k], goal));
     macros.append(m);
   }
   hero.append(ring, macros);
   const foot = el('div', undefined, 'hero-foot');
   const fact = (label, value) => { const s = el('span', `${label} `); s.append(el('b', value)); return s; };
-  foot.append(fact('吃了', Math.round(sum.kcal)), fact('運動', `+${Math.round(sum.burned)}`), fact('🔥 連續記錄', `${streak()} 天`));
+  foot.append(fact('吃了', Math.round(sum.kcal)), fact('運動', `+${Math.round(sum.burned)}`), fact('連續記錄', `${streak()} 天`));
+  foot.lastChild.prepend(iconNode('streak', '🔥'), ' ');
   box.append(hero, foot);
   if (!t) box.append(el('p', '先到「我的」上傳 InBody，或填身高、體重、年齡、性別，就會算出每天該吃多少。', 'muted'));
   renderEntries(d);
@@ -223,7 +359,9 @@ function saveFavoriteFood(food) {
 function renderWater(d) {
   const box = $('#water');
   const amount = Number(d?.waterMl) || 0;
-  box.replaceChildren(el('summary', '💧 喝水'), el('p', `${amount.toLocaleString()} ml`, 'mini-total'));
+  const waterTitle = el('summary');
+  waterTitle.append(iconNode('water', '💧'), ' 喝水');
+  box.replaceChildren(waterTitle, el('p', `${amount.toLocaleString()} ml`, 'mini-total'));
   const actions = el('div', undefined, 'water-actions');
   const input = el('input');
   const clamp = (v) => Math.max(1, Math.min(10000, Math.round(Number(v) || Number(state.waterStepMl) || 250)));
@@ -255,7 +393,9 @@ function renderExerciseToday(d) {
     li.append(el('span', item.name), el('small', item.aiBurn === 'waiting' ? '待估算' : `${Number(item.minutes) || 0} 分・${Math.round(Number(item.kcal) || 0)} kcal`, 'muted'));
     list.append(li);
   }
-  $('#exerciseToday').replaceChildren(el('summary', `🏋️ ${dayName(current())}運動`), el('p', `${Math.round(total)} kcal`, 'mini-total'), items.length ? list : el('p', '還沒運動', 'muted'));
+  const exerciseTitle = el('summary');
+  exerciseTitle.append(iconNode('exercise', '🏋️'), ` ${dayName(current())}運動`);
+  $('#exerciseToday').replaceChildren(exerciseTitle, el('p', `${Math.round(total)} kcal`, 'mini-total'), items.length ? list : el('p', '還沒運動', 'muted'));
 }
 let exerciseMonth = null;      // 趨勢頁目前看哪個月（YYYY-MM）
 let exerciseMonthFor = null;   // 上方日期一換，就跳回那天的月份
@@ -637,7 +777,9 @@ function renderEntries(d) {
     const head = el('div', undefined, 'meal-head');
     const title = el('div', undefined, 'meal-title');
     title.append(el('b', meal), el('small', items.length ? `蛋 ${Math.round(sum.protein)}・碳 ${Math.round(sum.carb)}・脂 ${Math.round(sum.fat)} g` : '還沒記'));
-    head.append(el('span', MEAL_ICONS[meal], 'meal-icon'), title, el('b', items.length ? Math.round(sum.kcal) : ''));
+    const mealIcon = el('span', undefined, 'meal-icon');
+    mealIcon.append(iconNode(`meal-${meal}`, MEAL_ICONS[meal]));
+    head.append(mealIcon, title, el('b', items.length ? Math.round(sum.kcal) : ''));
     if (meal !== '其他') {
       const plus = action('＋', () => { openMeal = openMeal === meal ? null : meal; renderEntries(state.days[current()]); }, 'plus');
       plus.setAttribute('aria-label', `新增${meal}`);
@@ -1196,3 +1338,4 @@ fillAI();
 $('#manual').prepend(mealSelect()[0]);
 for (const m of state.chat) bubble(m.text, m.me);
 renderHome();
+applyIcons();
