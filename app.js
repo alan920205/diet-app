@@ -104,10 +104,10 @@ function applyIcons() {
     span.replaceChildren(iconNode(tab, span.dataset.emoji));
   }
   const h1 = document.querySelector('header h1');
-  const appName = state.appName || '飲控小幫手';
+  const appName = state.appName ?? '飲控小幫手';
   h1.replaceChildren(iconNode('title', '🍔'), ` ${appName}`);
-  document.title = appName;
-  document.querySelector('#appName').value = state.appName ?? '';
+  document.title = appName || '飲控小幫手';
+  document.querySelector('#appName').value = appName;
   document.querySelector('#gear').replaceChildren(iconNode('gear', '⚙️'));
   const defaults = { home: '🏠', gym: '🏋️', diary: '📖', trends: '📈', chat: '📷', title: '🍔', gear: '⚙️', protein: '🥩', carb: '🍚', fat: '🥑', water: '💧', exercise: '🏋️', streak: '🔥' };
   const rows = ICON_SLOTS.map(([key, name]) => {
@@ -1357,4 +1357,5 @@ $('#manual').prepend(mealSelect()[0]);
 for (const m of state.chat) bubble(m.text, m.me);
 renderHome();
 applyIcons();
-document.querySelector('#appName').onchange = (ev) => { state.appName = ev.target.value.trim(); save(); applyIcons(); toast('名稱已更新'); };
+document.querySelector('#appNameSave').onclick = () => { state.appName = document.querySelector('#appName').value.trim(); save(); applyIcons(); toast('名稱已更新'); };
+document.querySelector('#appNameReset').onclick = () => { delete state.appName; save(); applyIcons(); toast('已改回原本名稱'); };

@@ -15,7 +15,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg?v=2">
 <link rel="apple-touch-icon" href="icon-180.png?v=2">
-<link rel="stylesheet" href="style.css?v=ui31s">
+<link rel="stylesheet" href="style.css?v=ui31t">
 </head>
 <body>
 <header><h1>&#127828; 飲控小幫手</h1><div class="head-right"><span id="today"></span><button type="button" id="gear" data-tab="me" aria-label="我的">&#9881;&#65039;</button></div></header>
@@ -94,7 +94,7 @@
 
   <section id="tab-me" hidden>
     <h2 class="page-title">我的</h2>
-    <div class="card"><h2>App 名稱</h2><input id="appName" maxlength="12" placeholder="飲控小幫手" aria-label="App 名稱"><p class="muted">顯示在左上角，留空就用原本的名稱。</p></div>
+    <div class="card"><h2>App 名稱</h2><input id="appName" maxlength="12" aria-label="App 名稱"><div class="row"><button type="button" id="appNameSave">確認</button><button type="button" id="appNameReset" class="ghost">用原本名稱</button></div><p class="muted">顯示在左上角。清空再按確認，就只留圖示。</p></div>
     <div class="card"><h2>深淺模式</h2><div id="themePicker" class="theme-buttons"></div><h2 class="accent-title">主題顏色</h2><div id="accentPicker" class="theme-buttons"></div><label class="slider">自己調色<input id="hue" type="range" min="0" max="359"></label><label class="slider">深淺（左深右淺）<input id="light" type="range" min="20" max="65"></label><h2 class="accent-title">自訂圖示</h2><p class="muted">可換成手機裡的圖，白底會自動去掉，只存在這支手機。</p><div id="iconPicker"></div></div>
     <form id="profile" class="card grid">
       <h2>身體資料與目標</h2>
@@ -168,7 +168,7 @@
   <button data-tab="diary"><span aria-hidden="true">&#128214;</span>日記</button>
   <button data-tab="trends"><span aria-hidden="true">&#128200;</span>趨勢</button>
 </nav>
-<script type="module" src="app.js?v=ui31r"></script>
+<script type="module" src="app.js?v=ui31t"></script>
 </body>
 </html>
 
