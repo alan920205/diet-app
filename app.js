@@ -1360,3 +1360,22 @@ renderHome();
 applyIcons();
 document.querySelector('#appNameSave').onclick = () => { state.appName = document.querySelector('#appName').value.trim(); save(); applyIcons(); toast('名稱已更新'); };
 document.querySelector('#appNameReset').onclick = () => { delete state.appName; save(); applyIcons(); toast('已改回原本名稱'); };
+
+// 手機主畫面的 App 常沿用舊版：打開或切回來時比對版本，有新版就重新載入
+const myVersion = new URL(import.meta.url).searchParams.get('v');
+async function checkUpdate() {
+  // 正在打字、確認 AI 結果或記錄訓練時不打斷
+  const busy = [...document.querySelectorAll('textarea')].some((x) => x.value.trim())
+    || document.querySelector('#pending')?.children.length
+    || document.querySelector('#training')?.children.length;
+  if (!myVersion || busy) return;
+  try {
+    const html = await (await fetch(`./?fresh=${Date.now()}`, { cache: 'no-store' })).text();
+    const latest = html.match(/app\.js\?v=(\w+)/)?.[1];
+    if (!latest || latest === myVersion || sessionStorage.getItem('updated') === latest) return;
+    sessionStorage.setItem('updated', latest);
+    location.replace(`./?v=${latest}`);
+  } catch { /* 沒網路就用現有版本 */ }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
+checkUpdate();
