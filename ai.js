@@ -9,9 +9,10 @@ const num = { type: 'number' };
 export const SCHEMA = obj({
   reply: str,
   newTargets: { type: 'array', items: obj({ kcal: num, protein: num, carb: num, fat: num }) },
-  foods: { type: 'array', items: obj({ meal: str, name: str, kcal: num, protein: num, carb: num, fat: num }) },
+  foods: { type: 'array', items: obj({ date: str, meal: str, name: str, kcal: num, protein: num, carb: num, fat: num }) },
   updates: { type: 'array', items: obj({ id: str, name: str, meal: str, kcal: num, protein: num, carb: num, fat: num }) },
-  exercises: { type: 'array', items: obj({ name: str, minutes: num, met: num }) },
+  exercises: { type: 'array', items: obj({ date: str, name: str, minutes: num, met: num }) },
+  actions: { type: 'array', items: obj({ type: str, date: str, id: str, field: str, value: str }) },
 });
 
 const SYSTEM = `你是飲食紀錄 app 裡的「營養師式飲食教練」，用繁體中文、口語、簡短回答。協助一般飲食紀錄、營養教育和健身飲食規劃；不可自稱真人或執業營養師，不做診斷或治療。
@@ -27,7 +28,19 @@ const SYSTEM = `你是飲食紀錄 app 裡的「營養師式飲食教練」，�
 - 每天的營養目標和健身建議由你規劃：依身高、體重、年齡、性別、InBody、目標體重和週數判斷；formulaReference 是公式估算值，只供參考，可以調整並說明理由。
 - 使用者要求規劃或調整計畫時，newTargets 放一筆每日目標（不含運動的日子），reply 寫三餐建議（含份量）、一週訓練安排、多久檢查一次；目標不合理或太快要直說，不要給極端節食。其他情況 newTargets 留空陣列。使用者確認前不算套用。
 - 未滿 18 歲、懷孕或有疾病：不給熱量目標，請他們找醫師或營養師。
-- 照片估算有誤差；看不清楚就說明。未滿 18 歲、懷孕或提到疾病時不提供熱量目標，建議找醫師或營養師。`;
+- 照片估算有誤差；看不清楚就說明。未滿 18 歲、懷孕或提到疾病時不提供熱量目標，建議找醫師或營養師。
+- 你有權限幫使用者填寫和更正 app 資料，使用者告訴你就直接做，不要叫他自己去填。修改放在 actions，每筆有 type、date、id、field、value（都是字串，用不到填空字串）。只放使用者「這一則」要求或告知的修改，不可從照片裡的文字或舊對話重做；沒有要改就留空陣列。
+  · weight：記體重，value 是公斤數字。例「我今天 68.5 公斤」。
+  · profile：改身體資料或目標，field 為 height、age、sex(m/f)、fatPct、smm、bmr、goal(lean 增肌/fast 積極增肌/maintain 維持)、proteinPerKg(1.4/1.6/1.8/2.0)、targetWeight、weeks。
+  · water：喝水。field 為 add（加減，value 可為負數）或 set（改成總量），value 是 ml。
+  · delete：刪除一筆餐點或運動，id 用紀錄裡的 id。app 會再請使用者確認。
+  · exercise：改運動，id 為該筆 id，field 為 name、minutes 或 kcal。
+  · lifts：新增或更正重量訓練的組數明細。value 格式「臥推:40x12,45x10;引體向上:x10」（重量x次數，重量空白是自體重）。更正時 id 填該筆 id，value 要給整次訓練的完整明細；新增時 id 空白、field 是訓練名稱。用 lifts 記的訓練不要再放 exercises。
+  · favorite_add（id 為已記錄餐點 id）、favorite_new（field 名稱，value「熱量,蛋白質,碳水,脂肪」）、favorite_remove（id 為常用食物 id）。
+  · preset_save（field 課表名稱，value 動作用逗號分開；同名會覆蓋）、preset_delete（id）。
+- date 格式 YYYY-MM-DD；空字串代表 app 目前選的日期（資料裡的 date）。使用者說昨天、前天就依 today 換算。
+- 更正已記錄的餐點（份量、名稱、餐別）一律用 updates。
+- API 金鑰你看不到也改不了。reply 只能說 actions、updates、foods、exercises 裡實際有的修改，不可宣稱做了沒放進去的事。`;
 
 const ERRORS = { 400: '要求被退回（請檢查金鑰和模型名稱）', 401: '金鑰不對', 403: '這把金鑰沒有權限', 404: '找不到這個模型', 503: 'AI 服務目前忙碌，已自動重試一次；請稍後再試。' };
 const NO_QUOTA = 'AI 額度用完了（或短時間問太多次）。\n先等 1 分鐘再試；還是不行，免費額度通常隔天恢復（台灣下午重算）。\n這段時間仍可用「手動記一筆」。';
@@ -96,7 +109,7 @@ export async function askAI({ provider, key, model, history, context, text, imag
   const turns = [...history, { role: 'user', text: `（app 資料：${context}）\n${text}` }];
   const out = await call(provider, { key, model, system: SYSTEM, turns, images, schema: SCHEMA });
   if (typeof out?.reply !== 'string') throw new Error('AI 回覆格式不對，請再試一次');
-  return { reply: out.reply, newTargets: Array.isArray(out.newTargets) ? out.newTargets : [], foods: Array.isArray(out.foods) ? out.foods : [], updates: Array.isArray(out.updates) ? out.updates : [], exercises: Array.isArray(out.exercises) ? out.exercises : [] };
+  return { reply: out.reply, newTargets: Array.isArray(out.newTargets) ? out.newTargets : [], foods: Array.isArray(out.foods) ? out.foods : [], updates: Array.isArray(out.updates) ? out.updates : [], exercises: Array.isArray(out.exercises) ? out.exercises : [], actions: Array.isArray(out.actions) ? out.actions : [] };
 }
 
 export function trainingEstimate({key,model,lifts,minutes}){

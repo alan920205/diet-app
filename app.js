@@ -1,5 +1,6 @@
 import { targets, totals, remaining, exerciseKcal, dateKey, SOURCES } from './calc.js?v=lift1230';
-import { PROVIDERS, trainingEstimate, askAI, readInBody, onUsage } from './ai.js?v=burn30b';
+import { PROVIDERS, trainingEstimate, askAI, readInBody, onUsage } from './ai.js?v=edit31a';
+import { applyActions, validDate, liftsText } from './edit.js?v=edit31a';
 import { renderDiary, savePhotos, dropPhotos, wipePhotos } from './diary.js';
 
 const $ = (s) => document.querySelector(s);
@@ -22,7 +23,7 @@ const current = () => viewDay ?? dateKey();
 const day = (key = current()) => (state.days[key] ??= { foods: [], exercises: [] });
 const recordId = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 function ensureFoodId(food) { return food.id ??= recordId(); }
-for (const d of Object.values(state.days)) for (const food of d.foods ?? []) ensureFoodId(food);
+for (const d of Object.values(state.days)) for (const item of [...(d.foods ?? []), ...(d.exercises ?? [])]) ensureFoodId(item);
 state.weighIns ??= {};
 const toDate = (key) => { const [y, m, d] = key.split('-').map(Number); return new Date(y, m - 1, d); };
 const short = (key) => `${toDate(key).getMonth() + 1}/${toDate(key).getDate()}`;
@@ -679,15 +680,30 @@ async function shrink(file, max = 1280) {
 function context(date = current()) {
   const t = goals();
   const d = state.days[date];
+  // 最近 7 天加上選取的日期：AI 要拿到 id 才能更正
+  const keys = new Set([date, ...[...Array(7)].map((_, i) => { const x = new Date(); x.setDate(x.getDate() - i); return dateKey(x); })]);
+  const recent = {};
+  for (const key of keys) {
+    const r = state.days[key];
+    if (!r) continue;
+    recent[key] = {
+      waterMl: r.waterMl,
+      foods: r.foods.map((f) => { ensureFoodId(f); const { photo, ...rest } = f; return rest; }),
+      exercises: r.exercises.map((e) => ({ id: ensureFoodId(e), name: e.name, minutes: e.minutes, kcal: e.kcal, lifts: e.lifts && liftsText(e.lifts) })),
+    };
+  }
   return JSON.stringify({
     date,
     today: dateKey(),
-    body: { heightCm: state.profile.height, weightKg: state.profile.weight, age: state.profile.age, sex: state.profile.sex, bodyFatPct: state.profile.fatPct, skeletalMuscleKg: state.profile.smm, goal: state.profile.goal, targetWeightKg: state.profile.targetWeight, weeks: state.profile.weeks },
+    body: state.profile,
+    weighIns: Object.fromEntries(Object.entries(state.weighIns).sort().slice(-14)),
     dailyTarget: t,
     formulaReference: targets(state.profile),
     eatenAndBurnedToday: totals(d),
     remaining: t ? remaining(t, d) : null,
-    records: { foods:d?.foods??[], exercises:(d?.exercises??[]).map(({lifts,...rest})=>rest) },
+    records: recent,
+    favoriteFoods: state.favoriteFoods.map(({ id, name, kcal, protein }) => ({ id, name, kcal, protein })),
+    workoutPresets: state.workoutPresets.map((p) => ({ id: p.id, name: p.name, moves: p.items.map((x) => x.name) })),
   });
 }
 
@@ -712,7 +728,7 @@ async function review(result, date, files = []) {
   const updated = [];
   const num = (v) => Math.max(0, Math.round(Number(v) || 0));
   for (const change of updates) {
-    const existing = day(date).foods.find(f => f.id === change.id);
+    const existing = Object.values(state.days).flatMap(d => d.foods).find(f => f.id === change.id);
     if (!existing) continue;
     existing.name = String(change.name || existing.name);
     existing.meal = MEALS.includes(change.meal) ? change.meal : existing.meal;
@@ -740,16 +756,19 @@ async function review(result, date, files = []) {
       toast('照片沒存到（手機空間可能不足），文字紀錄照常記下');
     }
   }
+  const on = (x) => validDate(x.date, dateKey()) ?? date;
   const added = [
-    ...foods.map((f) => ['foods', { id: recordId(), meal: MEALS.includes(f.meal) ? f.meal : guessMeal(), name: String(f.name), kcal: num(f.kcal), protein: num(f.protein), carb: num(f.carb), fat: num(f.fat), ...(photo && { photo }) }]),
-    ...exercises.map((e) => ['exercises', { name: String(e.name), minutes: num(e.minutes), met: Number(e.met) || 0, kcal: exerciseKcal(Number(e.met) || 0, num(e.minutes), state.profile.weight) }]),
+    ...foods.map((f) => ['foods', { id: recordId(), meal: MEALS.includes(f.meal) ? f.meal : guessMeal(), name: String(f.name), kcal: num(f.kcal), protein: num(f.protein), carb: num(f.carb), fat: num(f.fat), ...(photo && { photo }) }, on(f)]),
+    ...exercises.map((e) => ['exercises', { id: recordId(), name: String(e.name), minutes: num(e.minutes), met: Number(e.met) || 0, kcal: exerciseKcal(Number(e.met) || 0, num(e.minutes), state.profile.weight) }, on(e)]),
   ];
-  for (const [kind, item] of added) day(date)[kind].push(item);
+  for (const [kind, item, when] of added) day(when)[kind].push(item);
+  const dates = [...new Set(added.map((x) => x[2]))];
+  if (dates.length === 1) date = dates[0];
   save(); renderHome();
 
   const card = el('div', undefined, 'card');
-  card.append(el('h2', `已記到${dayName(date)}（數字是 AI 估的，可以直接改）`));
-  for (const [kind, item] of added) {
+  card.append(el('h2', `已記到${dates.map(dayName).join('、')}（數字是 AI 估的，可以直接改）`));
+  for (const [kind, item, when] of added) {
     const wrap = el('div', undefined, 'item');
     const field = (label, key, full = false) => {
       const l = el('label', label, full ? 'full' : '');
@@ -780,7 +799,7 @@ async function review(result, date, files = []) {
     }
     const remove = el('button', '刪掉這筆', 'ghost full');
     remove.type = 'button';
-    remove.onclick = () => { removeRecord(date, kind, item); wrap.remove(); };
+    remove.onclick = () => { removeRecord(when, kind, item); wrap.remove(); };
     wrap.append(remove);
     card.append(wrap);
   }
@@ -795,6 +814,46 @@ async function review(result, date, files = []) {
   const left = t && remaining(t, state.days[date]);
   keep(bubble(left ? `已記錄。${dayName(date)}剩 ${left.kcal} kcal，蛋白質 ${left.protein} g、碳水 ${left.carb} g、脂肪 ${left.fat} g（負數代表超過）。` : '已記錄。'));
 }
+// AI 依使用者的話改資料：直接套用並列出改了什麼，可以復原；刪除要先確認
+function refreshProfile() {
+  profileForm.reset();
+  fillProfile();
+}
+function applyEdits(actions, date) {
+  const result = applyActions(state, actions, { date, today: dateKey(), newId: recordId });
+  if (result.done.length) { save(); refreshProfile(); renderHome(); }
+  return result;
+}
+function reportEdits({ done, skipped, deletes, burns }) {
+  if (deletes.length) {
+    const names = deletes.map((x) => `${x.date} ${x.item.name}`).join('\n');
+    if (confirm(`確定刪除這些紀錄？\n${names}`)) {
+      for (const x of deletes) removeRecord(x.date, x.kind, x.item);
+      keep(bubble(`已刪除 ${deletes.map((x) => `${x.date}「${x.item.name}」`).join('、')}。`));
+    } else keep(bubble('好，沒有刪除。'));
+  }
+  if (skipped.length) keep(bubble(`這些沒有改：${skipped.join('；')}`));
+  if (done.length) {
+    const card = el('div', undefined, 'card edits');
+    const list = el('ul');
+    for (const x of done) list.append(el('li', x.text));
+    const ok = el('button', '好了'), undo = el('button', '復原', 'ghost');
+    ok.type = undo.type = 'button';
+    ok.onclick = () => card.remove();
+    undo.onclick = () => {
+      [...done].reverse().forEach((x) => x.undo());
+      save(); refreshProfile(); renderHome(); card.remove();
+      keep(bubble('已復原剛剛的修改。'));
+    };
+    const buttons = el('div', undefined, 'row');
+    buttons.append(ok, undo);
+    card.append(el('h2', 'AI 幫您改了'), list, buttons);
+    $('#pending').prepend(card);
+    keep(bubble(`已修改：${done.map((x) => x.text).join('；')}`));
+  }
+  for (const b of burns) if (state.days[b.date]?.exercises.includes(b.item)) estimateBurn(b.item, b.date);
+}
+
 // 已選的照片（最多 4 張，只放在記憶體，不存手機）
 let picked = [];
 let waiting = []; // AI 先反問時，照片留到它列出食物那一則
@@ -848,7 +907,11 @@ $('#chat').onsubmit = async (ev) => {
     toBottom();
     const photos = files.length ? files : waiting;
     waiting = result.foods.length ? [] : photos;
-    review(result, date, photos);
+    // 先套用修改（例如剛告知的體重），後面算運動消耗才用得到
+    $('#pending').replaceChildren();
+    const edits = applyEdits(result.actions, date);
+    await review(result, date, photos);
+    reportEdits(edits);
     offerPlan(result);
   } catch (e) {
     wait.textContent = `沒有成功：${e.message}`;

@@ -97,6 +97,7 @@ h3{font-size:14px;margin:10px 0 4px}
 .photos img{width:96px;height:96px;object-fit:cover;border-radius:10px;margin-bottom:4px}
 .viewer{position:fixed;inset:0;z-index:9;width:100%;border-radius:0;background:#000e;padding:12px;display:grid;place-items:center}
 .viewer img{max-width:100%;max-height:90dvh;object-fit:contain}
+.edits li{justify-content:flex-start;font-size:14px;overflow-wrap:anywhere}
 
 .compact-water>summary,.compact-exercise>summary,.compact-favorites>summary,.compact-entries>summary{font-size:14px;font-weight:700;cursor:pointer;list-style-position:inside}.compact-water>summary,.compact-exercise>summary,.compact-favorites>summary{margin-bottom:4px}.compact-water[open]>summary,.compact-exercise[open]>summary,.compact-favorites[open]>summary{margin-bottom:4px}.compact-entries>summary h2{display:inline;font-size:15px;margin:0}.compact-entries>summary{margin-bottom:6px}
 
