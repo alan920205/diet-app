@@ -158,28 +158,45 @@ function renderHome() {
   renderTrendPage();
 }
 
+let favMeal = null;          // 常用食物要記到哪一餐
+const favPicked = new Set(); // 勾選中的常用食物，按「加入」才記錄
 function renderFavoriteFoods() {
   const box = $('#favoriteFoods');
   box.replaceChildren(el('summary', `常用食物（${state.favoriteFoods.length}）`));
   if (!state.favoriteFoods.length) return box.append(el('p', '目前沒有常用食物；點一下餐點，再按「常吃＋」即可加入。', 'muted'));
-  const actions = el('div', undefined, 'favorite-list');
+  const [label, select] = mealSelect(favMeal);
+  const list = el('div', undefined, 'favorite-list');
+  const submit = el('button', '', 'fav-submit');
+  submit.type = 'button';
+  const picked = () => state.favoriteFoods.filter((f) => favPicked.has(f.id));
+  const update = () => {
+    const n = picked().length;
+    submit.textContent = n ? `加入到${select.value}（${n} 項）` : '先勾選食物';
+    submit.disabled = !n;
+  };
+  select.onchange = () => { favMeal = select.value; update(); };
   for (const food of state.favoriteFoods) {
     const row = el('div', undefined, 'favorite-item');
-    const add = el('button', `＋ ${food.name}・${Math.round(Number(food.kcal) || 0)} kcal・蛋白質 ${Math.round(Number(food.protein) || 0)} g`, 'ghost');
-    add.type = 'button'; add.onclick = () => addFavoriteFood(food);
+    const pick = el('label', undefined, 'fav-pick');
+    const check = el('input');
+    check.type = 'checkbox';
+    check.checked = favPicked.has(food.id);
+    check.onchange = () => { if (check.checked) favPicked.add(food.id); else favPicked.delete(food.id); update(); };
+    pick.append(check, el('span', `${food.name}・${Math.round(Number(food.kcal) || 0)} kcal・蛋白質 ${Math.round(Number(food.protein) || 0)} g`));
     const remove = el('button', '移除', 'ghost'); remove.type = 'button';
-    remove.onclick = () => { state.favoriteFoods = state.favoriteFoods.filter(x => x.id !== food.id); save(); renderFavoriteFoods(); };
-    row.append(add, remove); actions.append(row);
+    remove.onclick = () => { state.favoriteFoods = state.favoriteFoods.filter(x => x.id !== food.id); favPicked.delete(food.id); save(); renderFavoriteFoods(); };
+    row.append(pick, remove); list.append(row);
   }
-  box.append(actions);
+  submit.onclick = () => {
+    const foods = picked();
+    const meal = select.value;
+    for (const f of foods) day().foods.push({ id: recordId(), meal, name: f.name, kcal: Number(f.kcal) || 0, protein: Number(f.protein) || 0, carb: Number(f.carb) || 0, fat: Number(f.fat) || 0 });
+    favPicked.clear(); favMeal = null;
+    save(); renderHome(); renderDiaryPage(); toast(`已加入${meal} ${foods.length} 項`);
+  };
+  update();
+  box.append(label, list, submit);
 }
-
-function addFavoriteFood(favorite) {
-  const meal = MEALS.includes(favorite.meal) ? favorite.meal : guessMeal();
-  day().foods.push({ id: recordId(), meal, name: favorite.name, kcal: Number(favorite.kcal) || 0, protein: Number(favorite.protein) || 0, carb: Number(favorite.carb) || 0, fat: Number(favorite.fat) || 0 });
-  save(); renderHome(); renderDiaryPage(); toast(`已記錄「${favorite.name}」`);
-}
-
 function saveFavoriteFood(food) {
   ensureFoodId(food);
   if (state.favoriteFoods.some(x => x.sourceId === food.id)) return toast('這項已在常吃清單');
@@ -214,8 +231,15 @@ function renderWater(d) {
   box.append(actions, el('p', '中間是每次的 ml', 'muted'));
 }
 function renderExerciseToday(d) {
-  const total = (d?.exercises ?? []).reduce((sum, item) => sum + (Number(item.kcal) || 0), 0);
-  $('#exerciseToday').replaceChildren(el('summary', `🏋️ ${dayName(current())}運動`), el('p', `${Math.round(total)} kcal`, 'mini-total'), el('p', '消耗熱量', 'muted'));
+  const items = d?.exercises ?? [];
+  const total = items.reduce((sum, item) => sum + (Number(item.kcal) || 0), 0);
+  const list = el('ul', undefined, 'today-exercises');
+  for (const item of items) {
+    const li = el('li');
+    li.append(el('span', item.name), el('small', item.aiBurn === 'waiting' ? '待估算' : `${Number(item.minutes) || 0} 分・${Math.round(Number(item.kcal) || 0)} kcal`, 'muted'));
+    list.append(li);
+  }
+  $('#exerciseToday').replaceChildren(el('summary', `🏋️ ${dayName(current())}運動`), el('p', `${Math.round(total)} kcal`, 'mini-total'), items.length ? list : el('p', '還沒運動', 'muted'));
 }
 function renderTrendPage() {
   renderTrend(goals());
