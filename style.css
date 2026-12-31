@@ -253,3 +253,6 @@ header img.pic{width:34px;height:34px}
 .meal-icon img.pic{width:36px;height:36px}
 .hero-foot img.pic{width:22px;height:22px}.meal-icon:has(img){background:none;width:48px;height:48px;border-radius:0}
 .meal-icon img.pic{width:48px;height:48px}
+header h1{min-width:0;overflow-wrap:anywhere}
+.head-right{flex:none}
+header{gap:10px}
