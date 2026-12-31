@@ -214,31 +214,8 @@ function renderWater(d) {
   box.append(actions, el('p', '中間是每次的 ml', 'muted'));
 }
 function renderExerciseToday(d) {
-  const box = $('#exerciseToday');
-  const items = d?.exercises ?? [];
-  const total = items.reduce((sum, item) => sum + (Number(item.kcal) || 0), 0);
-  box.replaceChildren(el('summary', `🏋️ ${dayName(current())}運動`), el('p', items.length ? `${Math.round(total)} kcal` : '還沒運動', 'mini-total'));
-  if (items.length) {
-    const list = el('ul', undefined, 'today-exercises');
-    for (const item of items) {
-      const li = el('li');
-      li.append(el('span', item.name), el('span', item.aiBurn === 'waiting' ? '待估算' : `${Number(item.minutes) || 0} 分・${Math.round(Number(item.kcal) || 0)} kcal`, 'muted'));
-      list.append(li);
-    }
-    box.append(list);
-  }
-  const actions = el('div', undefined, 'mini-actions');
-  for (const preset of state.workoutPresets) {
-    const add = el('button', `${preset.strength ? '開始' : '＋'} ${preset.name}`, 'ghost');
-    add.type = 'button';
-    add.onclick = () => recordWorkoutPreset(preset);
-    actions.append(add);
-  }
-  const go = el('button', '跟 AI 說', 'ghost');
-  go.type = 'button';
-  go.onclick = () => document.querySelector('nav [data-tab="chat"]').click();
-  actions.append(go);
-  box.append(actions);
+  const total = (d?.exercises ?? []).reduce((sum, item) => sum + (Number(item.kcal) || 0), 0);
+  $('#exerciseToday').replaceChildren(el('summary', `🏋️ ${dayName(current())}運動`), el('p', `${Math.round(total)} kcal`, 'mini-total'), el('p', '消耗熱量', 'muted'));
 }
 function renderTrendPage() {
   renderTrend(goals());
@@ -569,9 +546,6 @@ function mealAdder(meal) {
     action('📷 拍照／問 AI', () => { goChat(); if (!$('#msg').value.trim()) $('#msg').value = `${meal}吃了`; }),
     action('✏️ 手動記', () => { goChat(); $('#manualBox').open = true; $('#manual [name=meal]').value = meal; $('#manualBox').scrollIntoView(); }),
   );
-  for (const food of state.favoriteFoods) {
-    panel.append(action(`＋ ${food.name}・${Math.round(Number(food.kcal) || 0)} kcal・蛋白質 ${Math.round(Number(food.protein) || 0)} g`, () => { openMeal = null; addFavoriteFood({ ...food, meal }); }));
-  }
   return panel;
 }
 function renderEntries(d) {
