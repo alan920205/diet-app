@@ -201,3 +201,9 @@ main{overflow-x:hidden}
 .fav-pick input{width:20px;height:20px;flex:none;margin:0;accent-color:var(--accent)}
 .fav-pick span{min-width:0}
 .fav-submit{width:100%;margin-top:8px}
+/* weekly exercise list */
+.week-list h3{margin:10px 0 2px;font-size:14px;color:var(--accent)}
+.week-list ul{list-style:none;margin:0;padding:0}
+.week-list li{display:block;padding:6px 0;overflow-wrap:anywhere}
+.week-list li b,.week-list li span{display:block}
+.week-list li span{font-size:13px}

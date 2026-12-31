@@ -279,14 +279,24 @@ function renderTrendPage() {
   const selected = toDate(current());
   const monday = new Date(selected); monday.setDate(selected.getDate() - ((selected.getDay() + 6) % 7));
   const week = [...Array(7)].map((_, i) => { const d = new Date(monday); d.setDate(monday.getDate() + i); return state.days[dateKey(d)]; });
-  const items = week.flatMap(d => d?.exercises ?? []);
-  const minutes = items.reduce((sum, x) => sum + (Number(x.minutes) || 0), 0);
-  const kcal = items.reduce((sum, x) => sum + (Number(x.kcal) || 0), 0);
   const start = dateKey(monday); const endDate = new Date(monday); endDate.setDate(monday.getDate() + 6);
-  $('#exerciseWeek').replaceChildren(el('p', `${short(start)}–${short(dateKey(endDate))}`, 'muted'), el('div', `${items.length} 項運動`, 'week-metric'), el('div', `${minutes} 分鐘`, 'week-metric'), el('div', `約 ${kcal} kcal`, 'week-metric'), el('p', '消耗熱量是估算值；下方可查看各組明細。', 'muted'));
+  const days = el('div', undefined, 'week-list');
+  week.forEach((d, n) => {
+    if (!d?.exercises?.length) return;
+    const date = new Date(monday); date.setDate(monday.getDate() + n);
+    const list = el('ul');
+    for (const x of d.exercises) {
+      const li = el('li');
+      li.append(el('b', x.name), el('span', x.aiBurn === 'waiting' ? '待估算' : `${Number(x.minutes) || 0} 分・約 ${Math.round(Number(x.kcal) || 0)} kcal`, 'muted'));
+      const moves = (x.lifts ?? []).map((m) => `${m.name} ${Array.isArray(m.series) ? m.series.length : Number(m.sets) || 0} 組`).join('、');
+      if (moves) li.append(el('span', moves, 'muted'));
+      list.append(li);
+    }
+    days.append(el('h3', `${short(dateKey(date))}（${'一二三四五六日'[n]}）`), list);
+  });
+  if (!days.children.length) days.append(el('p', '這週還沒有運動紀錄。', 'muted'));
+  $('#exerciseWeek').replaceChildren(el('p', `${short(start)}–${short(dateKey(endDate))}`, 'muted'), days, el('p', '消耗熱量是估算值。', 'muted'));
   renderExerciseRecords($('#exerciseRecords'));
-  renderExerciseRecords($('#trendRecords'));
-  $('#trendDate').textContent=$('#gymDate').textContent;
   renderWorkoutPresets();
 }
 
