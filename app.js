@@ -284,7 +284,8 @@ function streak() {
 }
 function renderHome() {
   const key = current();
-  $('#today').textContent = key;
+  const [yy, mm, dd] = key.split('-').map(Number);
+  $('#today').textContent = `${yy === new Date().getFullYear() ? '' : ```年```}${mm}月${dd}日 週${'日一二三四五六'[new Date(yy, mm - 1, dd).getDay()]}`;
   $('#entriesTitle').textContent = `${dayName(key)}的紀錄`;
   $('#dayNote').hidden = !viewDay;
   $('#dayNote').textContent = viewDay ? `現在記錄的日期是 ${short(key)}，不是今天。` : '';

@@ -261,3 +261,9 @@ header{gap:10px}
 .slider input::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;border-radius:50%;background:#fff;border:3px solid var(--accent);box-shadow:0 1px 4px #0006}
 #hue{background:linear-gradient(90deg,hsl(0,60%,45%),hsl(60,60%,45%),hsl(120,60%,45%),hsl(180,60%,45%),hsl(240,60%,45%),hsl(300,60%,45%),hsl(359,60%,45%))}nav button.cam.custom span{background:none;border:0}
 nav button.cam.custom span img{width:58px;height:58px}
+/* 健身頁不分色 */
+.gym-plans,.gym-history,.gym-session{border-top:0;--tone:var(--muted)}
+.gym-head{background:var(--accent)}
+/* 日期小標籤 */
+#today{font-size:14px;font-weight:700;white-space:nowrap;padding:5px 12px;border-radius:999px;background:var(--card);border:1px solid var(--line)}
+header{align-items:center}
