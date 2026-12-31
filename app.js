@@ -220,7 +220,11 @@ function renderExerciseToday(d) {
   box.replaceChildren(el('summary', `🏋️ ${dayName(current())}運動`), el('p', items.length ? `${Math.round(total)} kcal` : '還沒運動', 'mini-total'));
   if (items.length) {
     const list = el('ul', undefined, 'today-exercises');
-    for (const item of items) list.append(el('li', item.aiBurn === 'waiting' ? `${item.name}・待估算` : `${item.name}・${Number(item.minutes) || 0} 分・${Math.round(Number(item.kcal) || 0)} kcal`));
+    for (const item of items) {
+      const li = el('li');
+      li.append(el('span', item.name), el('span', item.aiBurn === 'waiting' ? '待估算' : `${Number(item.minutes) || 0} 分・${Math.round(Number(item.kcal) || 0)} kcal`, 'muted'));
+      list.append(li);
+    }
     box.append(list);
   }
   const actions = el('div', undefined, 'mini-actions');
