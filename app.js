@@ -148,13 +148,28 @@ const ACCENTS = [['green', '綠', '#1f7a4d', '#4cc287'], ['blue', '藍', '#1d63c
 function applyAccent() {
   const picked = ACCENTS.find(([id]) => id === state.accent) ?? ACCENTS[0];
   const [id, , light] = picked;
-  document.documentElement.dataset.accent = id;
-  document.querySelector('meta[name="theme-color"]').content = light;
+  const custom = state.accent === 'custom';
+  const { h, l } = state.custom ?? { h: 150, l: 30 };
+  const mixed = `hsl(${h}, 60%, ${l}%)`;
+  document.documentElement.dataset.accent = custom ? 'custom' : id;
+  if (custom) document.documentElement.style.setProperty('--accent', mixed);
+  else document.documentElement.style.removeProperty('--accent');
+  const hue = document.querySelector('#hue');
+  const lightness = document.querySelector('#light');
+  hue.value = h;
+  lightness.value = l;
+  lightness.style.background = `linear-gradient(90deg, hsl(${h}, 60%, 20%), hsl(${h}, 60%, 65%))`;
+  hue.oninput = lightness.oninput = () => {
+    state.accent = 'custom';
+    state.custom = { h: Number(hue.value), l: Number(lightness.value) };
+    save(); applyAccent();
+  };
+  document.querySelector('meta[name="theme-color"]').content = custom ? mixed : light;
   document.querySelector('#accentPicker').replaceChildren(...ACCENTS.map(([value, name, color]) => {
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = value === id ? 'swatch on' : 'swatch';
-    b.setAttribute('aria-pressed', value === id);
+    b.className = !custom && value === id ? 'swatch on' : 'swatch';
+    b.setAttribute('aria-pressed', !custom && value === id);
     const dot = document.createElement('i');
     dot.style.background = color;
     b.append(dot, name);
