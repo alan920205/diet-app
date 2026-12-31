@@ -12,6 +12,22 @@ state.history ??= []; // 給 AI 接續上下文的最近幾則
 state.workoutPresets ??= [];
 state.favoriteFoods ??= [];
 const history = state.history;
+// 深淺模式：auto 跟隨手機；light／dark 固定
+function applyTheme() {
+  const theme = state.theme === 'light' || state.theme === 'dark' ? state.theme : 'auto';
+  if (theme === 'auto') delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = theme;
+  document.querySelector('#themePicker').replaceChildren(...[['light', '☀️ 淺色'], ['dark', '🌙 深色'], ['auto', '📱 跟隨手機']].map(([value, text]) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = text;
+    b.className = value === theme ? 'on' : 'ghost';
+    b.setAttribute('aria-pressed', value === theme);
+    b.onclick = () => { state.theme = value; save(); applyTheme(); };
+    return b;
+  }));
+}
+applyTheme();
 const estimating=new WeakSet();
 
 function save() {

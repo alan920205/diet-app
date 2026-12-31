@@ -1,5 +1,7 @@
 :root{--bg:#f3f5f2;--card:#fff;--ink:#17201a;--muted:#66736a;--accent:#1f7a4d;--line:#e1e6e0;--bad:#b3392f}
-@media (prefers-color-scheme:dark){:root{--bg:#101412;--card:#1a201c;--ink:#e8eee9;--muted:#9aa89e;--accent:#4cc287;--line:#2b342e;--bad:#ff8a7d}}
+:root{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark;--bg:#101412;--card:#1a201c;--ink:#e8eee9;--muted:#9aa89e;--accent:#4cc287;--line:#2b342e;--bad:#ff8a7d}
+@media (prefers-color-scheme:dark){:root:not([data-theme]){color-scheme:dark;--bg:#101412;--card:#1a201c;--ink:#e8eee9;--muted:#9aa89e;--accent:#4cc287;--line:#2b342e;--bad:#ff8a7d}}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html,body{height:100%;overflow:hidden}
@@ -217,3 +219,6 @@ main{overflow-x:hidden}
 .week-block li{display:block;padding:6px 0;border:0;overflow-wrap:anywhere}
 .week-block li b,.week-block li span{display:block}
 .week-block li span{font-size:13px}
+/* theme picker */
+.theme-buttons{display:flex;gap:8px}
+.theme-buttons button{flex:1;padding:10px 4px;font-size:14px}
